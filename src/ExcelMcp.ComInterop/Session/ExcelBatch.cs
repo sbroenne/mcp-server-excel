@@ -103,6 +103,7 @@ internal sealed partial class ExcelBatch : IExcelBatch, IExcelBatchTeardownState
 
     internal static Action? WorkItemQueuedHookForTests { get; set; }
     internal Action? BeforeRefreshStateReadHookForTests { get; set; }
+    internal Task<WorkbookRefreshState>? RefreshStateReadTaskForTests => _readinessTask;
     internal Action? BeforeVisibilitySnapshotPublicationHookForTests { get; set; }
     internal static Action<ExcelBatch>? BeforeStartupVisibilityPublicationHookForTests { get; set; }
     internal Action? BeforeStaCleanupHookForTests { get; set; }

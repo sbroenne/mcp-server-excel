@@ -106,23 +106,28 @@ public sealed class ExcelBatchTimeoutTests : IAsyncLifetime
         var batch = Open();
         const string marker = "readiness-unsaved-checkpoint";
         batch.Execute((context, _) => WriteCell(context, marker));
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         batch.BeforeRefreshStateReadHookForTests = () =>
         {
+            started.TrySetResult();
             IOleMessageFilter filter = new OleMessageFilter();
             Assert.True(SpinWait.SpinUntil(
                 () => filter.MessagePending(nint.Zero, 0, 0) == 0, TimeSpan.FromSeconds(10)));
-            cancelled.TrySetResult();
             const int rpcCallCancelled = unchecked((int)0x80010002);
             throw Assert.IsType<COMException>(Marshal.GetExceptionForHR(rpcCallCancelled));
         };
         var failure = await Record.ExceptionAsync(async () =>
         {
+            var inspectedOperation = batch.OperationStatus.StartedAtUtc;
             Assert.Equal(WorkbookRefreshState.Unknown, batch.GetRefreshState());
+            var scan = Assert.IsAssignableFrom<Task<WorkbookRefreshState>>(batch.RefreshStateReadTaskForTests);
             Assert.Throws<ExcelBusyException>(batch.Dispose);
-            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            Assert.Equal(WorkbookRefreshState.Unknown, await scan.WaitAsync(TimeSpan.FromSeconds(12)));
+            Assert.Equal(inspectedOperation, batch.OperationStatus.StartedAtUtc);
             batch.BeforeRefreshStateReadHookForTests = null;
-            // Read the canceled scan's pending/cached result, without starting a replacement.
+            // The scan is complete and its operation timestamp is unchanged: this must
+            // consume its cached result, rather than report pending or start a replacement.
             Assert.Equal(WorkbookRefreshState.Unknown, batch.GetRefreshState());
             batch.Execute((context, _) =>
             {
