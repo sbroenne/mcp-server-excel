@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "generatedAtUtc": "2026-12-07T15:37:09Z",
+  "generatedAtUtc": "2026-12-14T21:08:54Z",
   "windows": {
     "reportingDays": 90,
     "comparisonDays": 14,
@@ -27,35 +27,29 @@
     ]
   },
   "summary": {
-    "users": 5272,
-    "toolInvocations": 3241493,
-    "repeatUserRate": 57.34,
-    "workUnits": 10950817,
-    "unweightedActions": 77305
+    "users": 5822,
+    "toolInvocations": 3742784,
+    "repeatUserRate": 57.7,
+    "workUnits": 11960772,
+    "unweightedActions": 69271
   },
   "comparison": {
-    "currentUsers": 2485,
-    "previousUsers": 2150,
-    "userChangePct": 15.58,
-    "currentInvocations": 1028473,
-    "previousInvocations": 828766,
-    "invocationChangePct": 24.1,
-    "currentWorkUnits": 2716509,
-    "previousWorkUnits": 2441289,
-    "workChangePct": 11.27
+    "currentUsers": 2648,
+    "previousUsers": 2336,
+    "userChangePct": 13.36,
+    "currentInvocations": 1098168,
+    "previousInvocations": 904208,
+    "invocationChangePct": 21.45,
+    "currentWorkUnits": 2837505,
+    "previousWorkUnits": 2450034,
+    "workChangePct": 15.81
   },
   "heavyWork": {
-    "users": 8490,
-    "heavyUsers": 3775,
-    "heavyUserSharePct": 44.46
+    "users": 8971,
+    "heavyUsers": 3939,
+    "heavyUserSharePct": 43.91
   },
   "weekly": [
-    {
-      "week": "2026-09-13",
-      "users": 359,
-      "actions": 39765,
-      "workUnits": 354363
-    },
     {
       "week": "2026-09-20",
       "users": 323,
@@ -121,38 +115,20 @@
       "users": 1652,
       "actions": 430032,
       "workUnits": 1177562
+    },
+    {
+      "week": "2026-12-06",
+      "users": 1691,
+      "actions": 585503,
+      "workUnits": 1468242
     }
   ],
   "versionAdoption": [
     {
-      "week": "2026-09-20",
-      "version": "2.0.8",
-      "users": 560,
-      "sharePct": 56.28
-    },
-    {
-      "week": "2026-09-20",
-      "version": "Other",
-      "users": 348,
-      "sharePct": 34.97
-    },
-    {
-      "week": "2026-09-20",
-      "version": "2.0.7",
-      "users": 87,
-      "sharePct": 8.74
-    },
-    {
       "week": "2026-09-27",
       "version": "Other",
-      "users": 805,
-      "sharePct": 75.45
-    },
-    {
-      "week": "2026-09-27",
-      "version": "2.0.8",
-      "users": 200,
-      "sharePct": 18.74
+      "users": 1005,
+      "sharePct": 94.19
     },
     {
       "week": "2026-09-27",
@@ -163,14 +139,8 @@
     {
       "week": "2026-10-04",
       "version": "Other",
-      "users": 1037,
-      "sharePct": 84.45
-    },
-    {
-      "week": "2026-10-04",
-      "version": "2.0.8",
-      "users": 127,
-      "sharePct": 10.34
+      "users": 1164,
+      "sharePct": 94.79
     },
     {
       "week": "2026-10-04",
@@ -181,14 +151,8 @@
     {
       "week": "2026-10-11",
       "version": "Other",
-      "users": 1245,
-      "sharePct": 88.74
-    },
-    {
-      "week": "2026-10-11",
-      "version": "2.0.8",
-      "users": 99,
-      "sharePct": 7.06
+      "users": 1344,
+      "sharePct": 95.79
     },
     {
       "week": "2026-10-11",
@@ -199,8 +163,8 @@
     {
       "week": "2026-10-18",
       "version": "Other",
-      "users": 1246,
-      "sharePct": 84.47
+      "users": 1335,
+      "sharePct": 90.51
     },
     {
       "week": "2026-10-18",
@@ -209,16 +173,10 @@
       "sharePct": 9.49
     },
     {
-      "week": "2026-10-18",
-      "version": "2.0.8",
-      "users": 89,
-      "sharePct": 6.03
-    },
-    {
       "week": "2026-10-25",
       "version": "Other",
-      "users": 1254,
-      "sharePct": 82.12
+      "users": 1335,
+      "sharePct": 87.43
     },
     {
       "week": "2026-10-25",
@@ -227,16 +185,10 @@
       "sharePct": 12.57
     },
     {
-      "week": "2026-10-25",
-      "version": "2.0.8",
-      "users": 81,
-      "sharePct": 5.3
-    },
-    {
       "week": "2026-11-01",
       "version": "Other",
-      "users": 727,
-      "sharePct": 46.16
+      "users": 808,
+      "sharePct": 51.3
     },
     {
       "week": "2026-11-01",
@@ -249,12 +201,6 @@
       "version": "2.0.7",
       "users": 153,
       "sharePct": 9.71
-    },
-    {
-      "week": "2026-11-01",
-      "version": "2.0.8",
-      "users": 81,
-      "sharePct": 5.14
     },
     {
       "week": "2026-11-01",
@@ -271,8 +217,8 @@
     {
       "week": "2026-11-08",
       "version": "Other",
-      "users": 487,
-      "sharePct": 29.8
+      "users": 556,
+      "sharePct": 34.03
     },
     {
       "week": "2026-11-08",
@@ -285,12 +231,6 @@
       "version": "2.0.7",
       "users": 201,
       "sharePct": 12.3
-    },
-    {
-      "week": "2026-11-08",
-      "version": "2.0.8",
-      "users": 69,
-      "sharePct": 4.22
     },
     {
       "week": "2026-11-08",
@@ -307,8 +247,8 @@
     {
       "week": "2026-11-15",
       "version": "Other",
-      "users": 473,
-      "sharePct": 25.5
+      "users": 541,
+      "sharePct": 29.16
     },
     {
       "week": "2026-11-15",
@@ -330,12 +270,6 @@
     },
     {
       "week": "2026-11-15",
-      "version": "2.0.8",
-      "users": 68,
-      "sharePct": 3.67
-    },
-    {
-      "week": "2026-11-15",
       "version": "2.6.10",
       "users": 3,
       "sharePct": 0.16
@@ -349,8 +283,8 @@
     {
       "week": "2026-11-22",
       "version": "Other",
-      "users": 423,
-      "sharePct": 22.14
+      "users": 475,
+      "sharePct": 24.86
     },
     {
       "week": "2026-11-22",
@@ -363,12 +297,6 @@
       "version": "2.6.12",
       "users": 176,
       "sharePct": 9.21
-    },
-    {
-      "week": "2026-11-22",
-      "version": "2.0.8",
-      "users": 52,
-      "sharePct": 2.72
     },
     {
       "week": "2026-11-22",
@@ -391,8 +319,8 @@
     {
       "week": "2026-11-29",
       "version": "Other",
-      "users": 457,
-      "sharePct": 23.32
+      "users": 516,
+      "sharePct": 26.33
     },
     {
       "week": "2026-11-29",
@@ -405,12 +333,6 @@
       "version": "2.6.12",
       "users": 114,
       "sharePct": 5.82
-    },
-    {
-      "week": "2026-11-29",
-      "version": "2.0.8",
-      "users": 59,
-      "sharePct": 3.01
     },
     {
       "week": "2026-11-29",
@@ -427,406 +349,436 @@
     {
       "week": "2026-12-06",
       "version": "2.6.13",
-      "users": 393,
-      "sharePct": 66.72
+      "users": 1259,
+      "sharePct": 62.2
     },
     {
       "week": "2026-12-06",
       "version": "Other",
-      "users": 121,
-      "sharePct": 20.54
-    },
-    {
-      "week": "2026-12-06",
-      "version": "2.6.12",
-      "users": 34,
-      "sharePct": 5.77
-    },
-    {
-      "week": "2026-12-06",
-      "version": "2.0.8",
-      "users": 16,
-      "sharePct": 2.72
+      "users": 491,
+      "sharePct": 24.26
     },
     {
       "week": "2026-12-06",
       "version": "2.0.7",
-      "users": 13,
-      "sharePct": 2.21
+      "users": 151,
+      "sharePct": 7.46
+    },
+    {
+      "week": "2026-12-06",
+      "version": "2.6.12",
+      "users": 86,
+      "sharePct": 4.25
     },
     {
       "week": "2026-12-06",
       "version": "2.6.11",
-      "users": 11,
-      "sharePct": 1.87
+      "users": 35,
+      "sharePct": 1.73
     },
     {
       "week": "2026-12-06",
       "version": "2.6.10",
+      "users": 2,
+      "sharePct": 0.1
+    },
+    {
+      "week": "2026-12-13",
+      "version": "2.6.13",
+      "users": 517,
+      "sharePct": 64.14
+    },
+    {
+      "week": "2026-12-13",
+      "version": "Other",
+      "users": 187,
+      "sharePct": 23.2
+    },
+    {
+      "week": "2026-12-13",
+      "version": "2.6.12",
+      "users": 49,
+      "sharePct": 6.08
+    },
+    {
+      "week": "2026-12-13",
+      "version": "2.0.7",
+      "users": 35,
+      "sharePct": 4.34
+    },
+    {
+      "week": "2026-12-13",
+      "version": "2.6.11",
+      "users": 17,
+      "sharePct": 2.11
+    },
+    {
+      "week": "2026-12-13",
+      "version": "2.6.10",
       "users": 1,
-      "sharePct": 0.17
+      "sharePct": 0.12
     }
   ],
   "operations": [
     {
       "name": "range/set-values",
-      "invocations": 579490,
-      "users": 5264
+      "invocations": 648993,
+      "users": 5559
     },
     {
       "name": "range/get-values",
-      "invocations": 525231,
-      "users": 6338
+      "invocations": 630462,
+      "users": 6674
     },
     {
       "name": "range/set-formulas",
-      "invocations": 243599,
-      "users": 3356
+      "invocations": 257911,
+      "users": 3543
     },
     {
       "name": "range_format/format",
-      "invocations": 171264,
-      "users": 1890
+      "invocations": 192238,
+      "users": 2151
     },
     {
       "name": "file/discover",
-      "invocations": 165512,
-      "users": 2848
-    },
-    {
-      "name": "range/get-formulas",
-      "invocations": 140567,
-      "users": 3486
+      "invocations": 174543,
+      "users": 3336
     },
     {
       "name": "file/list",
-      "invocations": 135791,
-      "users": 6234
+      "invocations": 156443,
+      "users": 6523
+    },
+    {
+      "name": "range/get-formulas",
+      "invocations": 152415,
+      "users": 3662
     },
     {
       "name": "range_format/set-column-width",
-      "invocations": 126487,
-      "users": 2922
+      "invocations": 137979,
+      "users": 3110
     },
     {
       "name": "range_format/set-row-height",
-      "invocations": 95061,
-      "users": 1815
+      "invocations": 101739,
+      "users": 1951
     },
     {
       "name": "vba/run",
-      "invocations": 93403,
-      "users": 822
+      "invocations": 98370,
+      "users": 815
     },
     {
       "name": "range_format/merge-cells",
-      "invocations": 87118,
-      "users": 1537
+      "invocations": 94041,
+      "users": 1654
     },
     {
       "name": "range/copy",
-      "invocations": 75863,
-      "users": 1384
+      "invocations": 80922,
+      "users": 1522
     },
     {
       "name": "range/get-used-range",
-      "invocations": 75314,
-      "users": 4526
+      "invocations": 77910,
+      "users": 4704
     },
     {
       "name": "range/set-number-format",
-      "invocations": 68930,
-      "users": 2794
+      "invocations": 75245,
+      "users": 2960
     },
     {
       "name": "screenshot/capture",
-      "invocations": 65712,
-      "users": 3475
+      "invocations": 71229,
+      "users": 3664
     },
     {
       "name": "worksheet/list",
-      "invocations": 57371,
-      "users": 6062
+      "invocations": 60657,
+      "users": 6310
     },
     {
       "name": "calculation_mode/calculate",
-      "invocations": 54979,
-      "users": 2105
+      "invocations": 58008,
+      "users": 2179
     },
     {
       "name": "range/get-info",
-      "invocations": 36014,
-      "users": 1504
+      "invocations": 52937,
+      "users": 1519
     },
     {
       "name": "range/clear-contents",
-      "invocations": 34366,
-      "users": 2174
-    },
-    {
-      "name": "vba/update",
-      "invocations": 34125,
-      "users": 656
-    },
-    {
-      "name": "range_format/format-range",
-      "invocations": 33687,
-      "users": 1706
+      "invocations": 36406,
+      "users": 2270
     },
     {
       "name": "file/save",
-      "invocations": 29217,
-      "users": 2014
+      "invocations": 35285,
+      "users": 2367
+    },
+    {
+      "name": "vba/update",
+      "invocations": 35274,
+      "users": 655
     },
     {
       "name": "range/get-special-cells",
-      "invocations": 28641,
-      "users": 1215
+      "invocations": 33357,
+      "users": 1379
     },
     {
       "name": "worksheet/create",
-      "invocations": 27616,
-      "users": 3260
+      "invocations": 32679,
+      "users": 3408
     },
     {
-      "name": "range_edit/find",
-      "invocations": 27434,
-      "users": 1240
+      "name": "vba/view",
+      "invocations": 31875,
+      "users": 614
+    },
+    {
+      "name": "range_format/format-range",
+      "invocations": 29655,
+      "users": 1642
     }
   ],
   "toolFamilies": [
     {
       "name": "range",
-      "invocations": 1846962,
-      "users": 7004,
-      "sharePct": 44.05,
-      "workUnits": 3869621,
-      "workSharePct": 35.34
+      "invocations": 2087783,
+      "users": 7365,
+      "sharePct": 44.94,
+      "workUnits": 4308130,
+      "workSharePct": 36.02
     },
     {
       "name": "range_format",
-      "invocations": 654692,
-      "users": 4284,
-      "sharePct": 15.61,
-      "workUnits": 1697038,
-      "workSharePct": 15.5
+      "invocations": 703987,
+      "users": 4513,
+      "sharePct": 15.15,
+      "workUnits": 1851541,
+      "workSharePct": 15.48
     },
     {
       "name": "file",
-      "invocations": 383212,
-      "users": 7769,
-      "sharePct": 9.14,
-      "workUnits": 424070,
-      "workSharePct": 3.87
+      "invocations": 423608,
+      "users": 8237,
+      "sharePct": 9.12,
+      "workUnits": 468505,
+      "workSharePct": 3.92
     },
     {
       "name": "vba",
-      "invocations": 242984,
-      "users": 1494,
+      "invocations": 269349,
+      "users": 1501,
       "sharePct": 5.8,
-      "workUnits": 1238787,
-      "workSharePct": 11.31
+      "workUnits": 1318255,
+      "workSharePct": 11.02
     },
     {
       "name": "worksheet",
-      "invocations": 133798,
-      "users": 6369,
-      "sharePct": 3.19,
-      "workUnits": 286652,
-      "workSharePct": 2.62
+      "invocations": 145901,
+      "users": 6635,
+      "sharePct": 3.14,
+      "workUnits": 316389,
+      "workSharePct": 2.65
     },
     {
       "name": "powerquery",
-      "invocations": 108957,
-      "users": 1935,
-      "sharePct": 2.6,
-      "workUnits": 806944,
-      "workSharePct": 7.37
+      "invocations": 115775,
+      "users": 2035,
+      "sharePct": 2.49,
+      "workUnits": 840001,
+      "workSharePct": 7.02
     },
     {
       "name": "calculation_mode",
-      "invocations": 79504,
-      "users": 2399,
-      "sharePct": 1.9,
-      "workUnits": 573711,
-      "workSharePct": 5.24
+      "invocations": 82228,
+      "users": 2476,
+      "sharePct": 1.77,
+      "workUnits": 606271,
+      "workSharePct": 5.07
     },
     {
       "name": "screenshot",
-      "invocations": 74472,
-      "users": 3764,
-      "sharePct": 1.78,
-      "workUnits": 223416,
-      "workSharePct": 2.04
-    },
-    {
-      "name": "range_edit",
-      "invocations": 70389,
-      "users": 2279,
-      "sharePct": 1.68,
-      "workUnits": 155085,
-      "workSharePct": 1.42
+      "invocations": 80264,
+      "users": 3963,
+      "sharePct": 1.73,
+      "workUnits": 240792,
+      "workSharePct": 2.01
     },
     {
       "name": "workbook",
-      "invocations": 70131,
-      "users": 3861,
-      "sharePct": 1.67,
-      "workUnits": 133156,
-      "workSharePct": 1.22
-    },
-    {
-      "name": "table",
-      "invocations": 61915,
-      "users": 3133,
-      "sharePct": 1.48,
-      "workUnits": 133059,
-      "workSharePct": 1.22
-    },
-    {
-      "name": "worksheet_style",
-      "invocations": 59662,
-      "users": 1561,
-      "sharePct": 1.42,
-      "workUnits": 136242,
+      "invocations": 79930,
+      "users": 4116,
+      "sharePct": 1.72,
+      "workUnits": 147757,
       "workSharePct": 1.24
     },
     {
+      "name": "range_edit",
+      "invocations": 75328,
+      "users": 2380,
+      "sharePct": 1.62,
+      "workUnits": 167436,
+      "workSharePct": 1.4
+    },
+    {
+      "name": "table",
+      "invocations": 66533,
+      "users": 3249,
+      "sharePct": 1.43,
+      "workUnits": 147013,
+      "workSharePct": 1.23
+    },
+    {
+      "name": "worksheet_style",
+      "invocations": 64205,
+      "users": 1632,
+      "sharePct": 1.38,
+      "workUnits": 145703,
+      "workSharePct": 1.22
+    },
+    {
       "name": "chart_config",
-      "invocations": 54177,
-      "users": 882,
-      "sharePct": 1.29,
-      "workUnits": 157289,
-      "workSharePct": 1.44
+      "invocations": 59092,
+      "users": 926,
+      "sharePct": 1.27,
+      "workUnits": 170574,
+      "workSharePct": 1.43
     },
     {
       "name": "drawing",
-      "invocations": 50312,
-      "users": 895,
-      "sharePct": 1.2,
-      "workUnits": 122176,
-      "workSharePct": 1.12
+      "invocations": 57875,
+      "users": 956,
+      "sharePct": 1.25,
+      "workUnits": 143153,
+      "workSharePct": 1.2
     },
     {
       "name": "window",
-      "invocations": 45575,
-      "users": 2811,
-      "sharePct": 1.09,
-      "workUnits": 45575,
-      "workSharePct": 0.42
+      "invocations": 51650,
+      "users": 2998,
+      "sharePct": 1.11,
+      "workUnits": 51650,
+      "workSharePct": 0.43
     },
     {
       "name": "datamodel",
-      "invocations": 45117,
-      "users": 999,
-      "sharePct": 1.08,
-      "workUnits": 329595,
-      "workSharePct": 3.01
+      "invocations": 47933,
+      "users": 1051,
+      "sharePct": 1.03,
+      "workUnits": 347464,
+      "workSharePct": 2.91
     },
     {
       "name": "pivottable_field",
-      "invocations": 38835,
-      "users": 1065,
-      "sharePct": 0.93,
-      "workUnits": 112623,
-      "workSharePct": 1.03
+      "invocations": 44754,
+      "users": 1111,
+      "sharePct": 0.96,
+      "workUnits": 129390,
+      "workSharePct": 1.08
     },
     {
       "name": "chart",
-      "invocations": 29144,
-      "users": 1307,
-      "sharePct": 0.7,
-      "workUnits": 60972,
+      "invocations": 31640,
+      "users": 1359,
+      "sharePct": 0.68,
+      "workUnits": 66436,
       "workSharePct": 0.56
     },
     {
-      "name": "range_link",
-      "invocations": 26321,
-      "users": 548,
-      "sharePct": 0.63,
-      "workUnits": 64722,
-      "workSharePct": 0.59
+      "name": "conditionalformat",
+      "invocations": 27847,
+      "users": 1273,
+      "sharePct": 0.6,
+      "workUnits": 73891,
+      "workSharePct": 0.62
     },
     {
-      "name": "conditionalformat",
-      "invocations": 25380,
-      "users": 1188,
-      "sharePct": 0.61,
-      "workUnits": 67620,
-      "workSharePct": 0.62
+      "name": "range_link",
+      "invocations": 27845,
+      "users": 596,
+      "sharePct": 0.6,
+      "workUnits": 68567,
+      "workSharePct": 0.57
     }
   ],
   "heroFeatures": [
     {
       "name": "tables-ranges",
-      "invocations": 2749103,
-      "users": 7097,
-      "sharePct": 65.57,
-      "workUnits": 6520132,
-      "workSharePct": 59.54
+      "invocations": 3053798,
+      "users": 7464,
+      "sharePct": 65.73,
+      "workUnits": 7178620,
+      "workSharePct": 60.02
     },
     {
       "name": "worksheets-connections",
-      "invocations": 671277,
-      "users": 8217,
-      "sharePct": 16.01,
-      "workUnits": 1040645,
-      "workSharePct": 9.5
+      "invocations": 740525,
+      "users": 8688,
+      "sharePct": 15.94,
+      "workUnits": 1144541,
+      "workSharePct": 9.57
     },
     {
       "name": "pivottables-charts",
-      "invocations": 313207,
-      "users": 4521,
-      "sharePct": 7.47,
-      "workUnits": 930521,
-      "workSharePct": 8.5
+      "invocations": 348706,
+      "users": 4761,
+      "sharePct": 7.51,
+      "workUnits": 1038804,
+      "workSharePct": 8.69
     },
     {
       "name": "vba",
-      "invocations": 242984,
-      "users": 1494,
+      "invocations": 269349,
+      "users": 1501,
       "sharePct": 5.8,
-      "workUnits": 1238787,
-      "workSharePct": 11.31
+      "workUnits": 1318255,
+      "workSharePct": 11.02
     },
     {
       "name": "power-query",
-      "invocations": 109307,
-      "users": 1981,
-      "sharePct": 2.61,
-      "workUnits": 807384,
-      "workSharePct": 7.37
+      "invocations": 116178,
+      "users": 2085,
+      "sharePct": 2.5,
+      "workUnits": 840494,
+      "workSharePct": 7.03
     },
     {
       "name": "power-pivot-dax",
-      "invocations": 49403,
-      "users": 1003,
-      "sharePct": 1.18,
-      "workUnits": 360895,
-      "workSharePct": 3.3
+      "invocations": 52557,
+      "users": 1055,
+      "sharePct": 1.13,
+      "workUnits": 380631,
+      "workSharePct": 3.18
     },
     {
       "name": "agent-mode",
-      "invocations": 45575,
-      "users": 2811,
-      "sharePct": 1.09,
-      "workUnits": 45575,
-      "workSharePct": 0.42
+      "invocations": 51650,
+      "users": 2998,
+      "sharePct": 1.11,
+      "workUnits": 51650,
+      "workSharePct": 0.43
     },
     {
       "name": "other",
-      "invocations": 11728,
-      "users": 606,
-      "sharePct": 0.28,
-      "workUnits": 5328,
+      "invocations": 12635,
+      "users": 691,
+      "sharePct": 0.27,
+      "workUnits": 6439,
       "workSharePct": 0.05
     },
     {
       "name": "python-in-excel",
-      "invocations": 236,
-      "users": 41,
-      "sharePct": 0.01,
-      "workUnits": 1550,
+      "invocations": 222,
+      "users": 38,
+      "sharePct": 0,
+      "workUnits": 1338,
       "workSharePct": 0.01
     }
   ],
@@ -834,369 +786,369 @@
     {
       "name": "range/set-values",
       "level": "medium",
-      "actions": 579490,
-      "users": 5264,
-      "workUnits": 1738470,
-      "workSharePct": 15.88
+      "actions": 648993,
+      "users": 5559,
+      "workUnits": 1946979,
+      "workSharePct": 16.28
     },
     {
       "name": "vba/run",
       "level": "heavy",
-      "actions": 93405,
-      "users": 822,
-      "workUnits": 934050,
-      "workSharePct": 8.53
+      "actions": 98370,
+      "users": 815,
+      "workUnits": 983700,
+      "workSharePct": 8.22
     },
     {
       "name": "range/set-formulas",
       "level": "medium",
-      "actions": 243599,
-      "users": 3356,
-      "workUnits": 730797,
-      "workSharePct": 6.67
-    },
-    {
-      "name": "calculation_mode/calculate",
-      "level": "heavy",
-      "actions": 54979,
-      "users": 2105,
-      "workUnits": 549790,
-      "workSharePct": 5.02
+      "actions": 257911,
+      "users": 3543,
+      "workUnits": 773733,
+      "workSharePct": 6.47
     },
     {
       "name": "range/get-values",
       "level": "light",
-      "actions": 525233,
-      "users": 6338,
-      "workUnits": 525233,
-      "workSharePct": 4.8
+      "actions": 630462,
+      "users": 6674,
+      "workUnits": 630462,
+      "workSharePct": 5.27
+    },
+    {
+      "name": "calculation_mode/calculate",
+      "level": "heavy",
+      "actions": 58008,
+      "users": 2179,
+      "workUnits": 580080,
+      "workSharePct": 4.85
     },
     {
       "name": "range_format/format",
       "level": "medium",
-      "actions": 171264,
-      "users": 1890,
-      "workUnits": 513792,
-      "workSharePct": 4.69
+      "actions": 192238,
+      "users": 2151,
+      "workUnits": 576714,
+      "workSharePct": 4.82
     },
     {
       "name": "range_format/set-column-width",
       "level": "medium",
-      "actions": 126487,
-      "users": 2922,
-      "workUnits": 379461,
-      "workSharePct": 3.47
+      "actions": 137979,
+      "users": 3110,
+      "workUnits": 413937,
+      "workSharePct": 3.46
     },
     {
       "name": "range_format/set-row-height",
       "level": "medium",
-      "actions": 95061,
-      "users": 1815,
-      "workUnits": 285183,
-      "workSharePct": 2.6
+      "actions": 101739,
+      "users": 1951,
+      "workUnits": 305217,
+      "workSharePct": 2.55
     },
     {
       "name": "range_format/merge-cells",
       "level": "medium",
-      "actions": 87118,
-      "users": 1537,
-      "workUnits": 261354,
-      "workSharePct": 2.39
-    },
-    {
-      "name": "powerquery/evaluate",
-      "level": "heavy",
-      "actions": 23488,
-      "users": 1458,
-      "workUnits": 234880,
-      "workSharePct": 2.14
+      "actions": 94041,
+      "users": 1654,
+      "workUnits": 282123,
+      "workSharePct": 2.36
     },
     {
       "name": "range/copy",
       "level": "medium",
-      "actions": 75863,
-      "users": 1384,
-      "workUnits": 227589,
-      "workSharePct": 2.08
+      "actions": 80922,
+      "users": 1522,
+      "workUnits": 242766,
+      "workSharePct": 2.03
+    },
+    {
+      "name": "powerquery/evaluate",
+      "level": "heavy",
+      "actions": 24224,
+      "users": 1523,
+      "workUnits": 242240,
+      "workSharePct": 2.03
     },
     {
       "name": "range/set-number-format",
       "level": "medium",
-      "actions": 68930,
-      "users": 2794,
-      "workUnits": 206790,
+      "actions": 75245,
+      "users": 2960,
+      "workUnits": 225735,
       "workSharePct": 1.89
     },
     {
       "name": "screenshot/capture",
       "level": "medium",
-      "actions": 65712,
-      "users": 3475,
-      "workUnits": 197136,
-      "workSharePct": 1.8
+      "actions": 71229,
+      "users": 3664,
+      "workUnits": 213687,
+      "workSharePct": 1.79
     },
     {
       "name": "powerquery/create",
       "level": "heavy",
-      "actions": 17582,
-      "users": 1371,
-      "workUnits": 175820,
-      "workSharePct": 1.61
+      "actions": 18827,
+      "users": 1454,
+      "workUnits": 188270,
+      "workSharePct": 1.57
     },
     {
       "name": "file/discover",
       "level": "light",
-      "actions": 165513,
-      "users": 2848,
-      "workUnits": 165513,
-      "workSharePct": 1.51
+      "actions": 174543,
+      "users": 3336,
+      "workUnits": 174543,
+      "workSharePct": 1.46
     }
   ],
   "unweightedActions": [
     {
       "name": "range_format/format-range",
-      "actions": 33687
+      "actions": 29655
     },
     {
       "name": "range_format/format-ranges",
-      "actions": 16105
+      "actions": 15221
     },
     {
       "name": "calculation_mode/set-mode",
-      "actions": 12010
+      "actions": 10808
     },
     {
       "name": "range/copy-formulas",
-      "actions": 5016
+      "actions": 3598
     },
     {
       "name": "calculation_mode/get-mode",
-      "actions": 1982
-    },
-    {
-      "name": "range/copy-values",
-      "actions": 1428
+      "actions": 1867
     },
     {
       "name": "calculation/calculate",
       "actions": 1371
     },
     {
+      "name": "range/copy-values",
+      "actions": 1335
+    },
+    {
       "name": "excel_range/set-values",
-      "actions": 776
+      "actions": 767
     },
     {
       "name": "excel_range/get-values",
-      "actions": 692
+      "actions": 637
     },
     {
       "name": "calculation/set-settings",
       "actions": 413
     },
     {
-      "name": "excel_file/open",
-      "actions": 290
-    },
-    {
       "name": "file/close-workbook",
-      "actions": 280
+      "actions": 279
     },
     {
-      "name": "excel_file/close",
-      "actions": 271
+      "name": "excel_file/open",
+      "actions": 258
     },
     {
       "name": "excel_vba/run",
       "actions": 258
     },
     {
-      "name": "excel_range/clear-contents",
-      "actions": 240
+      "name": "excel_file/close",
+      "actions": 255
     },
     {
-      "name": "range_link/get-cell-lock",
-      "actions": 188
+      "name": "excel_range/clear-contents",
+      "actions": 232
     },
     {
       "name": "excel_range/set-formulas",
-      "actions": 178
+      "actions": 173
+    },
+    {
+      "name": "range_link/get-cell-lock",
+      "actions": 151
+    },
+    {
+      "name": "excel_range_format/format-range",
+      "actions": 126
     },
     {
       "name": "excel_file/list",
-      "actions": 136
+      "actions": 125
     },
     {
-      "name": "excel_range/get-used-range",
-      "actions": 135
-    },
-    {
-      "name": "range_link/set-cell-lock",
-      "actions": 133
+      "name": "calculation/set-mode",
+      "actions": 117
     }
   ],
   "entryPoints": [
     {
       "name": "mcp-server",
       "enoughData": true,
-      "users": 7195,
-      "actions": 2367123,
-      "workUnits": 6324027,
-      "actionsPerUser": 329.0,
-      "workUnitsPerUser": 878.9
+      "users": 7876,
+      "actions": 2738058,
+      "workUnits": 7225866,
+      "actionsPerUser": 347.6,
+      "workUnitsPerUser": 917.5
     },
     {
       "name": "cli",
       "enoughData": true,
-      "users": 808,
-      "actions": 1431972,
-      "workUnits": 3524016,
-      "actionsPerUser": 1772.2,
-      "workUnitsPerUser": 4361.4
+      "users": 892,
+      "actions": 1655612,
+      "workUnits": 4001638,
+      "actionsPerUser": 1856.1,
+      "workUnitsPerUser": 4486.1
     }
   ],
   "entryPointFeatures": [
     {
       "entryPoint": "cli",
       "name": "tables-ranges",
-      "actions": 1060620,
-      "actionSharePct": 74.07,
-      "workUnits": 2763102,
-      "workSharePct": 78.41
+      "actions": 1241706,
+      "actionSharePct": 75.0,
+      "workUnits": 3128882,
+      "workSharePct": 78.19
     },
     {
       "entryPoint": "cli",
       "name": "worksheets-connections",
-      "actions": 242158,
-      "actionSharePct": 16.91,
-      "workUnits": 335876,
-      "workSharePct": 9.53
+      "actions": 260748,
+      "actionSharePct": 15.75,
+      "workUnits": 370330,
+      "workSharePct": 9.25
     },
     {
       "entryPoint": "cli",
       "name": "pivottables-charts",
-      "actions": 81708,
-      "actionSharePct": 5.71,
-      "workUnits": 231476,
-      "workSharePct": 6.57
+      "actions": 96984,
+      "actionSharePct": 5.86,
+      "workUnits": 278450,
+      "workSharePct": 6.96
     },
     {
       "entryPoint": "cli",
       "name": "power-query",
-      "actions": 13120,
+      "actions": 15249,
       "actionSharePct": 0.92,
-      "workUnits": 88775,
-      "workSharePct": 2.52
-    },
-    {
-      "entryPoint": "cli",
-      "name": "vba",
-      "actions": 8964,
-      "actionSharePct": 0.63,
-      "workUnits": 44562,
-      "workSharePct": 1.26
+      "workUnits": 99486,
+      "workSharePct": 2.49
     },
     {
       "entryPoint": "cli",
       "name": "power-pivot-dax",
-      "actions": 5675,
-      "actionSharePct": 0.4,
-      "workUnits": 42447,
-      "workSharePct": 1.2
+      "actions": 8242,
+      "actionSharePct": 0.5,
+      "workUnits": 54227,
+      "workSharePct": 1.36
+    },
+    {
+      "entryPoint": "cli",
+      "name": "vba",
+      "actions": 10069,
+      "actionSharePct": 0.61,
+      "workUnits": 49519,
+      "workSharePct": 1.24
     },
     {
       "entryPoint": "cli",
       "name": "agent-mode",
-      "actions": 13347,
-      "actionSharePct": 0.93,
-      "workUnits": 13347,
-      "workSharePct": 0.38
+      "actions": 15595,
+      "actionSharePct": 0.94,
+      "workUnits": 15595,
+      "workSharePct": 0.39
     },
     {
       "entryPoint": "cli",
       "name": "other",
-      "actions": 6360,
-      "actionSharePct": 0.44,
-      "workUnits": 4339,
+      "actions": 6982,
+      "actionSharePct": 0.42,
+      "workUnits": 4959,
       "workSharePct": 0.12
     },
     {
       "entryPoint": "cli",
       "name": "python-in-excel",
-      "actions": 20,
+      "actions": 37,
       "actionSharePct": 0.0,
-      "workUnits": 92,
+      "workUnits": 190,
       "workSharePct": 0.0
     },
     {
       "entryPoint": "mcp-server",
       "name": "tables-ranges",
-      "actions": 1448727,
-      "actionSharePct": 61.2,
-      "workUnits": 3264220,
-      "workSharePct": 51.62
+      "actions": 1662353,
+      "actionSharePct": 60.71,
+      "workUnits": 3741677,
+      "workSharePct": 51.78
     },
     {
       "entryPoint": "mcp-server",
       "name": "vba",
-      "actions": 193946,
-      "actionSharePct": 8.19,
-      "workUnits": 944103,
-      "workSharePct": 14.93
-    },
-    {
-      "entryPoint": "mcp-server",
-      "name": "power-query",
-      "actions": 82830,
-      "actionSharePct": 3.5,
-      "workUnits": 615168,
-      "workSharePct": 9.73
+      "actions": 228290,
+      "actionSharePct": 8.34,
+      "workUnits": 1068608,
+      "workSharePct": 14.79
     },
     {
       "entryPoint": "mcp-server",
       "name": "worksheets-connections",
-      "actions": 378551,
-      "actionSharePct": 15.99,
-      "workUnits": 614389,
-      "workSharePct": 9.72
+      "actions": 447895,
+      "actionSharePct": 16.36,
+      "workUnits": 717005,
+      "workSharePct": 9.92
     },
     {
       "entryPoint": "mcp-server",
       "name": "pivottables-charts",
-      "actions": 194082,
-      "actionSharePct": 8.2,
-      "workUnits": 588344,
-      "workSharePct": 9.3
+      "actions": 227619,
+      "actionSharePct": 8.31,
+      "workUnits": 685443,
+      "workSharePct": 9.49
+    },
+    {
+      "entryPoint": "mcp-server",
+      "name": "power-query",
+      "actions": 93291,
+      "actionSharePct": 3.41,
+      "workUnits": 681711,
+      "workSharePct": 9.43
     },
     {
       "entryPoint": "mcp-server",
       "name": "power-pivot-dax",
-      "actions": 36574,
-      "actionSharePct": 1.55,
-      "workUnits": 268299,
-      "workSharePct": 4.24
+      "actions": 40358,
+      "actionSharePct": 1.47,
+      "workUnits": 295944,
+      "workSharePct": 4.1
     },
     {
       "entryPoint": "mcp-server",
       "name": "agent-mode",
-      "actions": 27703,
-      "actionSharePct": 1.17,
-      "workUnits": 27703,
-      "workSharePct": 0.44
+      "actions": 32967,
+      "actionSharePct": 1.2,
+      "workUnits": 32967,
+      "workSharePct": 0.46
     },
     {
       "entryPoint": "mcp-server",
       "name": "other",
-      "actions": 4582,
+      "actions": 5118,
       "actionSharePct": 0.19,
-      "workUnits": 989,
+      "workUnits": 1480,
       "workSharePct": 0.02
     },
     {
       "entryPoint": "mcp-server",
       "name": "python-in-excel",
-      "actions": 128,
+      "actions": 167,
       "actionSharePct": 0.01,
-      "workUnits": 812,
+      "workUnits": 1031,
       "workSharePct": 0.01
     }
   ],
@@ -1204,122 +1156,122 @@
     {
       "entryPoint": "mcp-server",
       "name": "range/get-values",
-      "actions": 336886,
-      "workUnits": 336886
+      "actions": 389075,
+      "workUnits": 389075
     },
     {
       "entryPoint": "mcp-server",
       "name": "range/set-values",
-      "actions": 287720,
-      "workUnits": 863160
+      "actions": 329038,
+      "workUnits": 987114
     },
     {
       "entryPoint": "mcp-server",
       "name": "range/set-formulas",
-      "actions": 108412,
-      "workUnits": 325236
+      "actions": 125301,
+      "workUnits": 375903
     },
     {
       "entryPoint": "mcp-server",
       "name": "file/list",
-      "actions": 92670,
-      "workUnits": 92670
+      "actions": 115474,
+      "workUnits": 115474
     },
     {
       "entryPoint": "mcp-server",
       "name": "range_format/format",
-      "actions": 74875,
-      "workUnits": 224625
+      "actions": 89038,
+      "workUnits": 267114
     },
     {
       "entryPoint": "mcp-server",
       "name": "range/get-formulas",
-      "actions": 74039,
-      "workUnits": 74039
+      "actions": 86812,
+      "workUnits": 86812
     },
     {
       "entryPoint": "mcp-server",
       "name": "vba/run",
-      "actions": 69427,
-      "workUnits": 694270
+      "actions": 77786,
+      "workUnits": 777860
     },
     {
       "entryPoint": "mcp-server",
       "name": "range_format/set-column-width",
-      "actions": 63025,
-      "workUnits": 189075
+      "actions": 72568,
+      "workUnits": 217704
     },
     {
       "entryPoint": "mcp-server",
       "name": "screenshot/capture",
-      "actions": 47205,
-      "workUnits": 141615
+      "actions": 54407,
+      "workUnits": 163221
     },
     {
       "entryPoint": "mcp-server",
       "name": "range/get-used-range",
-      "actions": 45585,
-      "workUnits": 45585
+      "actions": 50551,
+      "workUnits": 50551
     },
     {
       "entryPoint": "cli",
       "name": "range/set-values",
-      "actions": 250065,
-      "workUnits": 750195
-    },
-    {
-      "entryPoint": "cli",
-      "name": "file/discover",
-      "actions": 134913,
-      "workUnits": 134913
+      "actions": 293522,
+      "workUnits": 880566
     },
     {
       "entryPoint": "cli",
       "name": "range/get-values",
-      "actions": 129303,
-      "workUnits": 129303
+      "actions": 203421,
+      "workUnits": 203421
+    },
+    {
+      "entryPoint": "cli",
+      "name": "file/discover",
+      "actions": 136002,
+      "workUnits": 136002
     },
     {
       "entryPoint": "cli",
       "name": "range/set-formulas",
-      "actions": 117316,
-      "workUnits": 351948
+      "actions": 121276,
+      "workUnits": 363828
     },
     {
       "entryPoint": "cli",
       "name": "range_format/format",
-      "actions": 96389,
-      "workUnits": 289167
+      "actions": 103200,
+      "workUnits": 309600
     },
     {
       "entryPoint": "cli",
       "name": "range_format/set-row-height",
-      "actions": 59384,
-      "workUnits": 178152
-    },
-    {
-      "entryPoint": "cli",
-      "name": "range/get-formulas",
-      "actions": 56564,
-      "workUnits": 56564
+      "actions": 61294,
+      "workUnits": 183882
     },
     {
       "entryPoint": "cli",
       "name": "range_format/set-column-width",
-      "actions": 54433,
-      "workUnits": 163299
+      "actions": 60155,
+      "workUnits": 180465
+    },
+    {
+      "entryPoint": "cli",
+      "name": "range/get-formulas",
+      "actions": 59257,
+      "workUnits": 59257
     },
     {
       "entryPoint": "cli",
       "name": "range/copy",
-      "actions": 45587,
-      "workUnits": 136761
+      "actions": 45957,
+      "workUnits": 137871
     },
     {
       "entryPoint": "cli",
-      "name": "range_format/merge-cells",
-      "actions": 42668,
-      "workUnits": 128004
+      "name": "range/get-info",
+      "actions": 44709,
+      "workUnits": 44709
     }
   ],
   "habits": {
@@ -1327,50 +1279,50 @@
     "minimumUsers": 10,
     "assistantSessions": {
       "enoughData": true,
-      "sessions": 22844,
+      "sessions": 24052,
       "medianActions": 13.0,
-      "multiFeatureSessions": 17133,
-      "multiFeatureSharePct": 75.0,
+      "multiFeatureSessions": 18149,
+      "multiFeatureSharePct": 75.46,
       "sizes": [
         {
           "size": "1",
           "enoughData": true,
-          "sessions": 2410,
-          "actions": 2410,
-          "sessionSharePct": 10.55,
-          "actionSharePct": 0.19
+          "sessions": 2465,
+          "actions": 2465,
+          "sessionSharePct": 10.25,
+          "actionSharePct": 0.18
         },
         {
           "size": "2-10",
           "enoughData": true,
-          "sessions": 7876,
-          "actions": 41885,
-          "sessionSharePct": 34.48,
-          "actionSharePct": 3.28
+          "sessions": 8247,
+          "actions": 44013,
+          "sessionSharePct": 34.29,
+          "actionSharePct": 3.2
         },
         {
           "size": "11-50",
           "enoughData": true,
-          "sessions": 7453,
-          "actions": 185800,
-          "sessionSharePct": 32.63,
-          "actionSharePct": 14.56
+          "sessions": 7938,
+          "actions": 197580,
+          "sessionSharePct": 33.0,
+          "actionSharePct": 14.35
         },
         {
           "size": "51-200",
           "enoughData": true,
-          "sessions": 3852,
-          "actions": 370460,
-          "sessionSharePct": 16.86,
-          "actionSharePct": 29.03
+          "sessions": 3999,
+          "actions": 386717,
+          "sessionSharePct": 16.63,
+          "actionSharePct": 28.08
         },
         {
           "size": "201+",
           "enoughData": true,
-          "sessions": 1253,
-          "actions": 675440,
-          "sessionSharePct": 5.49,
-          "actionSharePct": 52.93
+          "sessions": 1403,
+          "actions": 746273,
+          "sessionSharePct": 5.83,
+          "actionSharePct": 54.19
         }
       ]
     },
@@ -1378,221 +1330,221 @@
       {
         "first": "tables-ranges",
         "second": "worksheets-connections",
-        "sessions": 14801,
-        "sharePct": 64.79
+        "sessions": 15750,
+        "sharePct": 65.48
       },
       {
         "first": "pivottables-charts",
         "second": "worksheets-connections",
-        "sessions": 5910,
-        "sharePct": 25.87
+        "sessions": 6345,
+        "sharePct": 26.38
       },
       {
         "first": "pivottables-charts",
         "second": "tables-ranges",
-        "sessions": 5805,
-        "sharePct": 25.41
+        "sessions": 6219,
+        "sharePct": 25.86
       },
       {
         "first": "power-query",
         "second": "worksheets-connections",
-        "sessions": 3310,
-        "sharePct": 14.49
-      },
-      {
-        "first": "power-query",
-        "second": "tables-ranges",
-        "sessions": 2910,
-        "sharePct": 12.74
+        "sessions": 3184,
+        "sharePct": 13.24
       },
       {
         "first": "agent-mode",
         "second": "worksheets-connections",
-        "sessions": 2773,
-        "sharePct": 12.14
+        "sessions": 2948,
+        "sharePct": 12.26
       },
       {
         "first": "agent-mode",
         "second": "tables-ranges",
-        "sessions": 2716,
-        "sharePct": 11.89
+        "sessions": 2851,
+        "sharePct": 11.85
+      },
+      {
+        "first": "power-query",
+        "second": "tables-ranges",
+        "sessions": 2842,
+        "sharePct": 11.82
       },
       {
         "first": "vba",
         "second": "worksheets-connections",
-        "sessions": 2100,
-        "sharePct": 9.19
+        "sessions": 2195,
+        "sharePct": 9.13
       }
     ],
     "returningUsers": {
       "enoughData": true,
-      "newUsers": 4747,
-      "returnedAfterWeek": 2210,
-      "returnedAfterWeekPct": 46.56,
-      "returnedAfterThreeWeeks": 1550,
-      "returnedAfterThreeWeeksPct": 32.65
+      "newUsers": 5099,
+      "returnedAfterWeek": 2333,
+      "returnedAfterWeekPct": 45.75,
+      "returnedAfterThreeWeeks": 1653,
+      "returnedAfterThreeWeeksPct": 32.42
     },
     "featureWait": [
       {
         "name": "power-query",
-        "actions": 44266,
-        "typicalSeconds": 1.67,
-        "slowSeconds": 18.0
+        "actions": 46121,
+        "typicalSeconds": 1.44,
+        "slowSeconds": 17.5
       },
       {
         "name": "vba",
-        "actions": 104681,
-        "typicalSeconds": 0.51,
-        "slowSeconds": 4.2
-      },
-      {
-        "name": "power-pivot-dax",
-        "actions": 19985,
-        "typicalSeconds": 0.4,
-        "slowSeconds": 8.6
+        "actions": 116073,
+        "typicalSeconds": 0.49,
+        "slowSeconds": 3.9
       },
       {
         "name": "python-in-excel",
-        "actions": 58,
-        "typicalSeconds": 0.38,
-        "slowSeconds": 4.8
+        "actions": 113,
+        "typicalSeconds": 0.42,
+        "slowSeconds": 4.0
+      },
+      {
+        "name": "power-pivot-dax",
+        "actions": 21366,
+        "typicalSeconds": 0.4,
+        "slowSeconds": 5.4
       },
       {
         "name": "pivottables-charts",
-        "actions": 151763,
-        "typicalSeconds": 0.37,
-        "slowSeconds": 3.4
+        "actions": 165727,
+        "typicalSeconds": 0.33,
+        "slowSeconds": 3.1
       },
       {
         "name": "tables-ranges",
-        "actions": 1392254,
-        "typicalSeconds": 0.2,
+        "actions": 1495128,
+        "typicalSeconds": 0.21,
         "slowSeconds": 0.6
       },
       {
         "name": "agent-mode",
-        "actions": 24925,
-        "typicalSeconds": 0.19,
+        "actions": 27426,
+        "typicalSeconds": 0.21,
         "slowSeconds": 0.5
       },
       {
         "name": "worksheets-connections",
-        "actions": 389809,
+        "actions": 411466,
         "typicalSeconds": 0.08,
         "slowSeconds": 1.4
       },
       {
         "name": "other",
-        "actions": 2574,
+        "actions": 3069,
         "typicalSeconds": 0.0,
-        "slowSeconds": 2.5
+        "slowSeconds": 0.7
       }
     ],
     "weekdays": [
       {
         "day": "Monday",
         "enoughData": true,
-        "actions": 460835,
-        "users": 2421
+        "actions": 568484,
+        "users": 2519
       },
       {
         "day": "Tuesday",
         "enoughData": true,
-        "actions": 475306,
-        "users": 2699
+        "actions": 545956,
+        "users": 2719
       },
       {
         "day": "Wednesday",
         "enoughData": true,
-        "actions": 630516,
-        "users": 2768
+        "actions": 682562,
+        "users": 2805
       },
       {
         "day": "Thursday",
         "enoughData": true,
-        "actions": 549851,
-        "users": 2558
+        "actions": 599997,
+        "users": 2693
       },
       {
         "day": "Friday",
         "enoughData": true,
-        "actions": 582067,
-        "users": 2869
+        "actions": 631388,
+        "users": 3048
       },
       {
         "day": "Saturday",
         "enoughData": true,
-        "actions": 278194,
-        "users": 1001
+        "actions": 292965,
+        "users": 1061
       },
       {
         "day": "Sunday",
         "enoughData": true,
-        "actions": 216104,
-        "users": 941
+        "actions": 288512,
+        "users": 984
       }
     ],
-    "workdayAverageActions": 67464,
-    "weekendAverageActions": 30894,
+    "workdayAverageActions": 75710,
+    "weekendAverageActions": 36342,
     "weekdayWeeks": 8,
     "firstAdvancedUseWindowDays": 60,
     "firstAdvancedUse": [
       {
         "name": "power-pivot-dax",
-        "users": 755,
-        "firstDay": 627,
-        "firstWeek": 50,
-        "later": 78,
-        "firstDayPct": 83.05
+        "users": 781,
+        "firstDay": 665,
+        "firstWeek": 42,
+        "later": 74,
+        "firstDayPct": 85.15
       },
       {
         "name": "power-query",
-        "users": 1467,
-        "firstDay": 1211,
-        "firstWeek": 113,
-        "later": 143,
-        "firstDayPct": 82.55
+        "users": 1518,
+        "firstDay": 1277,
+        "firstWeek": 102,
+        "later": 139,
+        "firstDayPct": 84.12
       },
       {
         "name": "pivottables-charts",
-        "users": 2949,
-        "firstDay": 2323,
-        "firstWeek": 314,
-        "later": 312,
-        "firstDayPct": 78.77
+        "users": 3061,
+        "firstDay": 2429,
+        "firstWeek": 301,
+        "later": 331,
+        "firstDayPct": 79.35
       },
       {
         "name": "vba",
-        "users": 833,
-        "firstDay": 579,
-        "firstWeek": 100,
-        "later": 154,
-        "firstDayPct": 69.51
+        "users": 824,
+        "firstDay": 567,
+        "firstWeek": 98,
+        "later": 159,
+        "firstDayPct": 68.81
       }
     ]
   },
   "downloads": {
-    "collectedUtc": "2026-12-07T15:37:08Z",
+    "collectedUtc": "2026-12-14T21:08:52Z",
     "channels": [
       {
         "key": "npm-mcp-server",
         "label": "npm: MCP Server",
-        "total": 25220
+        "total": 27305
       },
       {
         "key": "npm-cli",
         "label": "npm: command line",
-        "total": 10159
+        "total": 10785
       },
       {
         "key": "github-releases",
         "label": "GitHub release files",
-        "total": 36627
+        "total": 37456
       },
       {
         "key": "vscode",
         "label": "VS Code extension installs",
-        "total": 11139
+        "total": 11393
       }
     ],
     "npmWeekly": [
@@ -1610,15 +1562,15 @@
       },
       {
         "week": "2026-10-11",
-        "mcpServer": 2037,
-        "cli": 974,
-        "total": 3011
+        "mcpServer": 2349,
+        "cli": 1046,
+        "total": 3395
       },
       {
         "week": "2026-10-18",
-        "mcpServer": 1770,
-        "cli": 626,
-        "total": 2396
+        "mcpServer": 2540,
+        "cli": 890,
+        "total": 3430
       },
       {
         "week": "2026-10-25",
@@ -1655,58 +1607,64 @@
         "mcpServer": 1274,
         "cli": 309,
         "total": 1583
+      },
+      {
+        "week": "2026-12-06",
+        "mcpServer": 1015,
+        "cli": 285,
+        "total": 1300
       }
     ],
     "releases": [
       {
         "version": "2.6.13",
         "published": "2026-11-19",
-        "downloads": 2398
+        "downloads": 3110
       },
       {
         "version": "2.6.12",
         "published": "2026-11-10",
-        "downloads": 1817
+        "downloads": 1834
       },
       {
         "version": "2.6.11",
         "published": "2026-11-03",
-        "downloads": 1333
+        "downloads": 1349
       },
       {
         "version": "2.6.9",
         "published": "2026-11-02",
-        "downloads": 82
+        "downloads": 85
       },
       {
         "version": "2.6.8",
         "published": "2026-11-02",
-        "downloads": 106
+        "downloads": 110
       },
       {
         "version": "2.6.10",
         "published": "2026-11-02",
-        "downloads": 140
+        "downloads": 142
       },
       {
         "version": "2.6.7",
         "published": "2026-11-01",
-        "downloads": 204
+        "downloads": 207
       },
       {
         "version": "2.6.6",
         "published": "2026-10-31",
-        "downloads": 91
+        "downloads": 94
       },
       {
         "version": "2.6.5",
         "published": "2026-10-31",
-        "downloads": 35
+        "downloads": 44
       },
       {
         "version": "2.6.4",
         "published": "2026-10-30",
-        "downloads": 131
+        "downloads": 138
       }
     ],
     "snapshotChannels": [
@@ -1782,6 +1740,13 @@
         "totals": {
           "github-releases": 36627,
           "vscode": 11139
+        }
+      },
+      {
+        "date": "2026-12-14",
+        "totals": {
+          "github-releases": 37456,
+          "vscode": 11393
         }
       }
     ],
@@ -1866,9 +1831,18 @@
           "github-releases": 1057,
           "vscode": 284
         }
+      },
+      {
+        "week": "2026-12-07",
+        "days": 7,
+        "total": 1083,
+        "channels": {
+          "github-releases": 829,
+          "vscode": 254
+        }
       }
     ]
   },
-  "interpretation": "## What changed\n\nOver 90 days, 5,272 people took 3,241,493 actions, and 57.34% came back. Weekly users grew from 359 to 1,652. In the latest 14 days, people rose 15.58% but actions rose 24.1%. That suggests people may be doing more each.\n\nOur share of work is an estimate from fixed effort levels: quick reads count 1, edits 3, heavy data work 10. It is not time or speed. It rose 11.27%, slower than actions, so recent extra use may be lighter tasks. Release 2.6.13 grew from 14.72% of weekly users to 66.72%, which suggests many people update soon after a release.\n\n## How people use it\n\nTables and cell ranges hold 65.57% of actions and 59.54% of estimated work. The most common actions write values, read values, and write formulas. Macros are 5.8% of actions but 11.31% of work; Power Query is 2.61% versus 7.37%. These advanced tools are used less often but carry heavy jobs.\n\nAI assistant sessions have 13 actions in the middle. Sessions over 200 actions are 5.49% of sessions but hold 52.93% of actions. 75.0% mix areas, most often ranges with sheets. Of new people, 46.56% returned after a week. Weekdays average 67,464 actions versus 30,894 on weekends. Many try advanced tools on day one: 83.05% for Power Pivot, 69.51% for macros. Typical waits run from 0.2 seconds for ranges to 1.67 for Power Query. Waits depend on workbook size and computer, so they are not quality scores.\n\nSince late September, command line users averaged 1,772.2 actions each versus 329.0 for AI assistant users. These are different people over a shorter window. Command line use may lean more on ranges, 74.07% versus 61.2%.\n\n## Where people get it\n\nDownloads count downloads, not people. One person may download several times, updates and automated installs add more, and channels overlap. Do not add them. Over 12 months, npm counts 25,220 server and 10,159 command line downloads. Since each started, release files total 36,627 and the VS Code extension 11,139.\n\nWeekly npm downloads peaked at 7,459 and were 1,583 in the latest week. Weekly gains in release files and extension installs peaked at 3,285 and were 1,341 recently. Release 2.6.13 led with 2,398, then 2.6.12 with 1,817.\n\n## What we will improve\n\nThese are plans, not findings. We will make Power Query and macro steps clearer. We will help new people find advanced tools sooner. We will smooth long assistant sessions. We will track whether more people return after a week.",
+  "interpretation": "## What changed\n\nOver 90 days, 5,822 people took 3,742,784 actions, and 57.7% came back more than once. Weekly users rose from 323 to 1,691. In the latest 14 days, users grew 13.36% but actions grew 21.45%. This suggests people are doing more each, not just arriving.\n\nUpgrades moved fast. Release 2.6.13 reached 64.14% of users in the newest week. Release 2.0.7 still held 7.46% in the last full week, so some people may stay on older versions.\n\n## How people use it\n\nReading and writing cell data leads. Tables and ranges make up 65.73% of actions. Share of work is an estimate, not time, speed, or performance: quick reads count 1, everyday edits count 3, heavy data work counts 10. Macros are 5.8% of actions but 11.02% of estimated work. Data imports with Power Query are 2.5% of actions but 7.03% of work.\n\nAI assistant users and command line users are different people, measured over a shorter window. The AI assistant had 7,876 users with 347.6 actions each. The command line had 892 users with 1,856.1 actions each. This may suggest a smaller group running larger jobs.\n\nIn the last 30 days, a typical AI assistant session had 13 actions, and 75.46% touched more than one area. Sessions of 201+ actions were 5.83% of sessions but 54.19% of actions. Of new people, 45.75% returned after a week and 32.42% after three weeks. Workdays averaged 75,710 actions, weekends 36,342. Typical waits were 0.21 seconds for cell work and 1.44 seconds for Power Query; waits depend on workbook size and computer. Advanced use starts early: 84.12% of Power Query users tried it on day one.\n\n## Where people get it\n\nDownloads count downloads, not people. One person can download several times, updates and automated installs add to totals, and channels overlap. So these totals should not be added together. Over the last 12 months, npm counted 27,305 for the AI assistant package and 10,785 for the command line. Since each started, GitHub release files reached 37,456 and VS Code extension installs reached 11,393.\n\nWeekly npm downloads peaked at 7,459 in the week of 2026-10-25 and fell to 1,300 by 2026-12-06. GitHub and VS Code gains peaked at 3,285 in the week of 2026-10-26, then eased to 1,083. The most downloaded recent releases were 2.6.13 with 3,110, 2.6.12 with 1,834, and 2.6.11 with 1,349. Falling downloads alongside rising use may mean existing people are staying.\n\n## What we will improve\n\nThese are plans, not findings. We will make macros and Power Query easier to use, since they carry a large share of estimated work. We will help people on older releases upgrade. We will improve guidance for large AI assistant sessions and for new people in their first weeks.",
   "interpretationModel": "GitHub Copilot CLI"
 }
