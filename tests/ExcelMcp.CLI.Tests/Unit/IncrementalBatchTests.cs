@@ -112,8 +112,11 @@ public sealed class IncrementalBatchTests
     {
         var result = await InProcessCliHelper.RunAsync(["batch", "--stream"], input: input);
         Assert.Equal(1, result.ExitCode);
-        Assert.Empty(result.Stdout);
-        Assert.Contains("No commands provided", result.Stderr, StringComparison.Ordinal);
+        using var output = JsonDocument.Parse(result.Stdout);
+        Assert.False(output.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("No commands provided",
+            output.RootElement.GetProperty("error").GetProperty("message").GetString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -121,7 +124,11 @@ public sealed class IncrementalBatchTests
     {
         var result = await InProcessCliHelper.RunAsync(["batch", "--stream", "--input", "commands.json"]);
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("--stream reads NDJSON from stdin", result.Stderr, StringComparison.Ordinal);
+        using var output = JsonDocument.Parse(result.Stdout);
+        Assert.False(output.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("--stream reads NDJSON from stdin",
+            output.RootElement.GetProperty("error").GetProperty("message").GetString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
