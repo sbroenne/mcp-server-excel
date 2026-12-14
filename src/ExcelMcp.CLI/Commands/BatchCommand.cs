@@ -133,6 +133,8 @@ internal sealed class BatchCommand : AsyncCommand<BatchCommand.Settings>
         return hasErrors ? 1 : 0;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Streaming batch converts malformed input into an indexed InvalidInput result and continues according to the requested stop policy.")]
     private static async Task<int> ExecuteStreamingAsync(Settings settings, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrEmpty(settings.InputFile) && settings.InputFile != "-")
@@ -233,6 +235,8 @@ internal sealed class BatchCommand : AsyncCommand<BatchCommand.Settings>
         ServiceRegistry.ValidateCommandArguments(entry.Command, argsJson);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "The streaming connection boundary writes a structured failed result for this index, leaves the client unset for a later retry, and still propagates cancellation.")]
     private static async Task<ICliRequestClient?> TryConnectAsync(
         BatchEntry entry, int index, long validationDurationMs, CancellationToken cancellationToken)
     {
@@ -267,6 +271,8 @@ internal sealed class BatchCommand : AsyncCommand<BatchCommand.Settings>
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "The batch transport boundary preserves communication diagnostics and unknown completion state in a structured failed result while propagating cancellation.")]
     private static async Task<(bool Succeeded, string? ActiveSession, bool MayStillBeRunning)> ExecuteEntryAsync(
         ICliRequestClient client,
         BatchEntry cmd,
