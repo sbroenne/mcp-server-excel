@@ -14,6 +14,50 @@ namespace Sbroenne.ExcelMcp.CLI.Commands;
 // SESSION COMMANDS
 // ============================================================================
 
+internal sealed class SessionDiscoverCommand : AsyncCommand
+{
+    public override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
+    {
+        using var client = await CliCommandRuntime.Current.ClientFactory.ConnectAsync(cancellationToken);
+        var request = new ServiceRequest { Command = "session.discover" };
+        var response = await CliTelemetry.TrackCommandAsync(
+            request, () => client.SendAsync(request, cancellationToken));
+        if (!response.Success)
+            return CliErrorOutput.WriteServiceError(response);
+        return CliResultOutput.Write(response, request.Command);
+    }
+}
+
+internal sealed class SessionAttachCommand : AsyncCommand<SessionAttachCommand.Settings>
+{
+    public override async Task<int> ExecuteAsync(
+        CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(settings.WorkbookId))
+            return CliErrorOutput.WriteError("Open-workbook identifier is required.");
+
+        using var client = await CliCommandRuntime.Current.ClientFactory.ConnectAsync(cancellationToken);
+        var request = new ServiceRequest
+        {
+            Command = "session.attach",
+            Args = JsonSerializer.Serialize(
+                new { workbookId = settings.WorkbookId }, ServiceProtocol.JsonOptions)
+        };
+        var response = await CliTelemetry.TrackCommandAsync(
+            request, () => client.SendAsync(request, cancellationToken));
+        if (!response.Success)
+            return CliErrorOutput.WriteServiceError(response);
+        return CliResultOutput.Write(response, request.Command);
+    }
+
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("--workbook-id <ID>")]
+        [Description("Open-workbook identifier returned by session discover")]
+        public string WorkbookId { get; init; } = string.Empty;
+    }
+}
+
 internal sealed class SessionCreateCommand : AsyncCommand<SessionCreateCommand.Settings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -53,8 +97,7 @@ internal sealed class SessionCreateCommand : AsyncCommand<SessionCreateCommand.S
 
         if (response.Success)
         {
-            CliCommandRuntime.Current.Output.WriteLine(response.Result);
-            return 0;
+            return CliResultOutput.Write(response, request.Command);
         }
         else
         {
@@ -75,6 +118,7 @@ internal sealed class SessionCreateCommand : AsyncCommand<SessionCreateCommand.S
         [CommandOption("--show")]
         [Description("Show the Excel window for IRM/auth prompts instead of running hidden")]
         public bool Show { get; init; }
+
     }
 }
 
@@ -117,8 +161,7 @@ internal sealed class SessionOpenCommand : AsyncCommand<SessionOpenCommand.Setti
 
         if (response.Success)
         {
-            CliCommandRuntime.Current.Output.WriteLine(response.Result);
-            return 0;
+            return CliResultOutput.Write(response, request.Command);
         }
         else
         {
@@ -129,7 +172,7 @@ internal sealed class SessionOpenCommand : AsyncCommand<SessionOpenCommand.Setti
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<FILE>")]
-        [Description("Absolute Windows path or direct SharePoint/OneDrive for Business HTTPS workbook URL (requires --show)")]
+        [Description("Absolute Windows path or URL. Excel determines what it can open; use --show to answer prompts")]
         public string FilePath { get; init; } = string.Empty;
 
         [CommandOption("--timeout-seconds <SECONDS>")]
@@ -139,6 +182,32 @@ internal sealed class SessionOpenCommand : AsyncCommand<SessionOpenCommand.Setti
         [CommandOption("--show")]
         [Description("Show the Excel window for IRM/auth prompts instead of running hidden")]
         public bool Show { get; init; }
+
+    }
+}
+
+internal sealed class SessionSaveCommand : AsyncCommand<SessionSaveCommand.Settings>
+{
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(settings.SessionId))
+            return CliErrorOutput.WriteError("Session ID is required.");
+
+        using var client = await CliCommandRuntime.Current.ClientFactory.ConnectAsync(cancellationToken);
+        var request = new ServiceRequest { Command = "session.save", SessionId = settings.SessionId };
+        var response = await CliTelemetry.TrackCommandAsync(
+            request, () => client.SendAsync(request, cancellationToken));
+        if (!response.Success)
+            return CliErrorOutput.WriteServiceError(response);
+
+        return CliResultOutput.Write(response, request.Command);
+    }
+
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("-s|--session <SESSION>")]
+        [Description("Session ID to save without closing")]
+        public string SessionId { get; init; } = string.Empty;
     }
 }
 
@@ -162,17 +231,7 @@ internal sealed class SessionCloseCommand : AsyncCommand<SessionCloseCommand.Set
             request,
             () => client.SendAsync(request, cancellationToken));
 
-        if (response.Success)
-        {
-            CliCommandRuntime.Current.Output.WriteLine(JsonSerializer.Serialize(
-                new { success = true, message = settings.Save ? "Session closed and saved." : "Session closed." },
-                ServiceProtocol.JsonOptions));
-            return 0;
-        }
-        else
-        {
-            return CliErrorOutput.WriteServiceError(response);
-        }
+        return CliResultOutput.Write(response, request.Command);
     }
 
     internal sealed class Settings : CommandSettings
@@ -193,7 +252,6 @@ internal sealed class SessionListCommand : AsyncCommand
     {
         var pipeName = DaemonAutoStart.GetPipeName();
         var daemonConnection = CliCommandRuntime.Current.DaemonConnection;
-        var observation = daemonConnection.Observe(pipeName);
         var request = new ServiceRequest { Command = "session.list" };
         var response = await CliTelemetry.TrackCommandAsync(
             request,
@@ -201,9 +259,7 @@ internal sealed class SessionListCommand : AsyncCommand
                 pipeName,
                 request,
                 cancellationToken,
-                observation.IsStopped
-                    ? DaemonConnectionPolicy.InitialProbeTimeout
-                    : DaemonConnectionPolicy.ControlTimeout));
+                DaemonConnectionPolicy.ControlTimeout));
         if (response.Success && response.Result != null)
         {
             JsonObject result;
@@ -218,8 +274,7 @@ internal sealed class SessionListCommand : AsyncCommand
                 throw;
             }
             result["daemonState"] = DaemonConnectionPolicy.RunningState;
-            CliCommandRuntime.Current.Output.WriteLine(result.ToJsonString(ServiceProtocol.JsonOptions));
-            return 0;
+            return CliResultOutput.WriteJson(result.ToJsonString(ServiceProtocol.JsonOptions));
         }
 
         if (response.Success)
@@ -245,14 +300,13 @@ internal sealed class SessionListCommand : AsyncCommand
 
     private static int WriteStoppedSessionList()
     {
-        CliCommandRuntime.Current.Output.WriteLine(JsonSerializer.Serialize(new
+        return CliResultOutput.WriteJson(JsonSerializer.Serialize(new
         {
             success = true,
             daemonState = DaemonConnectionPolicy.StoppedState,
             sessions = Array.Empty<object>(),
             count = 0
         }, ServiceProtocol.JsonOptions));
-        return 0;
     }
 }
 
@@ -275,7 +329,7 @@ internal sealed class SessionTestCommand : AsyncCommand<SessionTestCommand.Setti
         }
         catch (ArgumentOutOfRangeException ex)
         {
-            return CliErrorOutput.WriteError(ex.Message);
+            return CliErrorOutput.WriteException(ex, "InvalidInput");
         }
 
         using var client = await CliCommandRuntime.Current.ClientFactory.ConnectAsync(cancellationToken);
@@ -321,18 +375,17 @@ internal sealed class SessionTestCommand : AsyncCommand<SessionTestCommand.Setti
             return CliErrorOutput.WriteError("Service returned an invalid file test response.");
         }
 
-        CliCommandRuntime.Current.Output.WriteLine(response.Result);
         if (!result.CanOpen)
         {
             CliTelemetry.RecordExpectedNegative();
         }
-        return result.CanOpen ? 0 : 1;
+        return CliResultOutput.Write(response, request.Command);
     }
 
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<FILE>")]
-        [Description("Absolute Windows path or direct SharePoint HTTPS workbook URL; remote URLs report an interactive validation requirement")]
+        [Description("Absolute Windows path or URL; remote URLs report that local file details are unavailable")]
         public string FilePath { get; init; } = string.Empty;
 
         [CommandOption("--timeout-seconds <SECONDS>")]

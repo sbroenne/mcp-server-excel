@@ -13,7 +13,7 @@ Excel MCP Server lets you automate Excel through conversation with Claude:
 - **Automate** - VBA macros, batch operations, data refresh
 - **Agent Mode** - Say "show me Excel" and watch AI work in real-time, side-by-side with Claude
 
-**60 MCP tools across 31 feature areas, with 414 operations** for comprehensive Excel automation.
+**64 MCP tools across 33 feature areas, with 437 operations** for comprehensive Excel automation.
 
 ## Requirements
 
@@ -151,6 +151,6 @@ details and the accepted telemetry-off limitation.
 
 - [GitHub Repository](https://github.com/sbroenne/mcp-server-excel)
 - [Feature Reference](https://excelmcpserver.dev/features/)
-- [Agent Skills](https://github.com/sbroenne/mcp-server-excel/blob/main/docs/AGENT-SKILLS.md) - Cross-platform AI guidance
+- [Agent guidance](https://github.com/sbroenne/mcp-server-excel/blob/main/docs/AGENT-SKILLS.md) - Native discovery and optional documentation
 - [Privacy Policy](https://excelmcpserver.dev/privacy/)
 - [License (MIT)](https://github.com/sbroenne/mcp-server-excel/blob/main/LICENSE)

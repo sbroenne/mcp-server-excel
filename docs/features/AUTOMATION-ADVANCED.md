@@ -23,6 +23,8 @@ Listing or editing the VBA project requires Excel's manually configured trust
 setting. Running an existing macro does not require project-inspection trust,
 but Excel's macro security still applies. ExcelMcp does not enable trust or
 bypass security automatically. Retain a macro-enabled file format when saving code.
+Normal opens disable VBA macros, including `.xlsm` files. Enabling execution
+requires separately approving a saved-only reopen; opening event code can run.
 Replacing procedure source confirms only that Excel stored the text; it does not
 confirm that the code compiles or runs correctly.
 Procedure replacement preserves introductory comments and surrounding blank lines.
@@ -50,11 +52,13 @@ An unavailable service and pending calculation need different recovery choices.
 
 ---
 
-## Window Management (16 operations)
+## Window Management (17 operations)
 
 - **Watch work live:** Show, hide, position, and arrange the session's Excel window.
 - **Inspect context:** Read its active worksheet, selection, chart, window state, and view.
 - **Improve navigation:** Adjust zoom, display options, frozen panes, and movable splits.
+- **Prepare the opening view:** Set a sheet's scroll position and optional selection,
+  check the actual view, then explicitly save the workbook.
 - **Show progress:** Set and clear Excel status-bar text.
 
 Preserve the user's existing visibility preference. Keeping a workbook open
@@ -95,6 +99,24 @@ External schema dependencies, DTDs, and schema-location attributes are rejected
 so Excel cannot resolve unexpected external resources.
 
 [XML workflow guidance](../reference/xmlmap.md)
+
+---
+
+## Batch jobs (1 operations)
+
+- **Run known sequences:** Run commands in order in one call, with numbered results and optional stopping after ordinary errors; always stop when completion is uncertain.
+
+Use MCP `batch` action `run` or
+`excelcli batch`. Both accept the same command entries and continue after
+errors by default, with an option to stop. Each result identifies its input
+position.
+Timeouts, cancellation, and reported unknown completion always stop further
+commands because Excel work may still be running.
+
+Batches do not roll back after failure or automatically undo or save changes.
+Individual commands can save or discard edits.
+
+[Batch inputs, results, and session handling](../reference/workflows.md#cli-batch-jobs)
 
 ---
 

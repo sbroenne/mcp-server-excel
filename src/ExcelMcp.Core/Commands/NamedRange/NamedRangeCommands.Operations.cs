@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Microsoft.CSharp.RuntimeBinder;
 using Sbroenne.ExcelMcp.ComInterop;
 using Sbroenne.ExcelMcp.ComInterop.Session;
 using Sbroenne.ExcelMcp.Core.Models;
+using Sbroenne.ExcelMcp.Core.Utilities;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace Sbroenne.ExcelMcp.Core.Commands;
@@ -15,6 +15,33 @@ public partial class NamedRangeCommands
 {
     private const long MaxListValuePreviewCellCount = 10_000;
 
+    private static string ToR1C1Formula(Excel.Application application, string formula)
+    {
+        Excel.Range? activeCell = null;
+        try
+        {
+            activeCell = (Excel.Range)application.ActiveCell;
+            object? converted = application.ConvertFormula(
+                formula,
+                Excel.XlReferenceStyle.xlA1,
+                Excel.XlReferenceStyle.xlR1C1,
+                Type.Missing,
+                activeCell);
+            if (converted is string convertedFormula)
+                return convertedFormula;
+
+            // Excel cannot convert structured table references, which already use the same syntax in R1C1.
+            if (formula.Contains('[') && !formula.Contains("]!", StringComparison.Ordinal))
+                return formula;
+
+            throw new InvalidOperationException("Excel could not convert the named formula to R1C1 notation.");
+        }
+        finally
+        {
+            ComUtilities.Release(ref activeCell);
+        }
+    }
+
     /// <inheritdoc />
     public NamedRangeListResult List(IExcelBatch batch)
     {
@@ -23,20 +50,24 @@ public partial class NamedRangeCommands
             FilePath = batch.WorkbookPath
         };
 
-        return batch.Execute((ctx, ct) =>
+        return batch.Execute(ListNames);
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+            Justification = "RefersToRange can reject formula/external names; reports that specific getter failure per-name as Unavailable with native HRESULT. Other metadata and preview failures propagate.")]
+        NamedRangeListResult ListNames(ExcelContext ctx, CancellationToken ct)
         {
-            dynamic? namesCollection = null;
+            Excel.Names? namesCollection = null;
             try
             {
                 namesCollection = ctx.Book.Names;
-                int count = Convert.ToInt32(namesCollection.Count);
+                int count = namesCollection.Count;
 
                 for (int i = 1; i <= count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    dynamic? nameObj = null;
-                    dynamic? refersToRange = null;
+                    Excel.Name? nameObj = null;
+                    Excel.Range? refersToRange = null;
                     try
                     {
                         nameObj = namesCollection.Item(i);
@@ -47,7 +78,7 @@ public partial class NamedRangeCommands
                             continue;
                         }
 
-                        string refersTo = nameObj.RefersTo?.ToString() ?? string.Empty;
+                        string refersTo = ((object?)nameObj.RefersTo)?.ToString() ?? string.Empty;
 
                         var info = new NamedRangeInfo
                         {
@@ -59,22 +90,18 @@ public partial class NamedRangeCommands
                         try
                         {
                             refersToRange = nameObj.RefersToRange;
-                            PopulateListValuePreview(refersToRange, info);
                         }
-                        catch (Exception ex) when (IsRecoverableNamedRangeException(ex))
+                        catch (COMException ex) when (ex.HResult == unchecked((int)0x800A03EC) || ComErrors.IsMemberUnavailable(ex))
                         {
                             // Named range may not have a valid RefersToRange (e.g., formula-based or external reference)
                             // Continue with metadata only - this is expected for some named ranges.
                             info.ValueType = "Unavailable";
-                            info.ValueOmittedReason = ex.Message;
+                            info.ValueOmittedReason = $"{ex.Message} (HRESULT 0x{ex.HResult:X8}).";
                         }
+                        if (refersToRange is not null)
+                            PopulateListValuePreview(refersToRange, info);
 
                         result.NamedRanges.Add(info);
-                    }
-                    catch (Exception ex) when (IsRecoverableNamedRangeException(ex))
-                    {
-                        // Skip corrupted or inaccessible named ranges - continue listing remaining
-                        continue;
                     }
                     finally
                     {
@@ -90,10 +117,10 @@ public partial class NamedRangeCommands
             {
                 ComUtilities.Release(ref namesCollection);
             }
-        });
+        }
     }
 
-    private static bool ShouldSkipNameFromList(dynamic nameObj, string name)
+    private static bool ShouldSkipNameFromList(Excel.Name nameObj, string name)
     {
         if (IsHiddenName(nameObj))
         {
@@ -103,17 +130,7 @@ public partial class NamedRangeCommands
         return IsBuiltInName(name);
     }
 
-    private static bool IsHiddenName(dynamic nameObj)
-    {
-        try
-        {
-            return !Convert.ToBoolean(nameObj.Visible);
-        }
-        catch (Exception ex) when (IsRecoverableNamedRangeException(ex))
-        {
-            return true;
-        }
-    }
+    private static bool IsHiddenName(Excel.Name nameObj) => !nameObj.Visible;
 
     private static bool IsBuiltInName(string name)
     {
@@ -128,20 +145,25 @@ public partial class NamedRangeCommands
         return bangIndex >= 0 ? name[(bangIndex + 1)..].Trim('\'') : name;
     }
 
-    private static Excel.Name? FindNameByKey(dynamic workbook, string name)
+    private static Excel.Name? FindNameByKey(Excel.Workbook workbook, string name)
     {
-        dynamic? names = null;
+        Excel.Names? names = null;
         Excel.Name? nameObj = null;
         try
         {
             names = workbook.Names;
-            nameObj = (Excel.Name)names.Item(name);
-            var result = nameObj;
-            nameObj = null;
-            return result;
-        }
-        catch (Exception ex) when (IsRecoverableNamedRangeException(ex))
-        {
+            int count = names.Count;
+            for (int index = 1; index <= count; index++)
+            {
+                nameObj = names.Item(index);
+                if (string.Equals(nameObj.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    var result = nameObj;
+                    nameObj = null;
+                    return result;
+                }
+                ComUtilities.Release(ref nameObj);
+            }
             return null;
         }
         finally
@@ -151,7 +173,7 @@ public partial class NamedRangeCommands
         }
     }
 
-    private static void PopulateListValuePreview(dynamic refersToRange, NamedRangeInfo info)
+    private static void PopulateListValuePreview(Excel.Range refersToRange, NamedRangeInfo info)
     {
         var areaCount = GetAreaCount(refersToRange);
         if (areaCount > 1)
@@ -172,7 +194,7 @@ public partial class NamedRangeCommands
             return;
         }
 
-        var rawValue = refersToRange?.Value2;
+        object? rawValue = refersToRange.Value2;
 
         if (rawValue is object[,] array2D)
         {
@@ -186,13 +208,13 @@ public partial class NamedRangeCommands
         }
     }
 
-    private static int GetAreaCount(dynamic range)
+    private static int GetAreaCount(Excel.Range range)
     {
-        dynamic? areas = null;
+        Excel.Areas? areas = null;
         try
         {
             areas = range.Areas;
-            return Convert.ToInt32(areas.Count);
+            return areas.Count;
         }
         finally
         {
@@ -200,17 +222,10 @@ public partial class NamedRangeCommands
         }
     }
 
-    private static long GetCellCount(dynamic range)
+    private static long GetCellCount(Excel.Range range)
     {
-        return Convert.ToInt64(range.CountLarge);
+        return Convert.ToInt64((object)range.CountLarge, CultureInfo.InvariantCulture);
     }
-
-    private static bool IsRecoverableNamedRangeException(Exception ex) =>
-        ex is COMException
-            or InvalidCastException
-            or RuntimeBinderException
-            or SafeArrayRankMismatchException
-            or SafeArrayTypeMismatchException;
 
     internal static object ParseWriteValue(string value)
     {
@@ -234,9 +249,10 @@ public partial class NamedRangeCommands
         return batch.Execute((ctx, ct) =>
         {
             Excel.Name? nameObj = null;
-            dynamic? refersToRange = null;
+            Excel.Range? refersToRange = null;
             int originalCalculation = -1;
             bool calculationChanged = false;
+            Exception? operationFailure = null;
 
             try
             {
@@ -260,21 +276,26 @@ public partial class NamedRangeCommands
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Dummy return for batch.Execute
             }
+            catch (Exception ex)
+            {
+                operationFailure = ex;
+                throw;
+            }
             finally
             {
-                if (calculationChanged && originalCalculation != -1)
+                try
                 {
-                    try
+                    if (calculationChanged && originalCalculation != -1)
                     {
-                        ctx.App.Calculation = (Excel.XlCalculation)originalCalculation;
-                    }
-                    catch (System.Runtime.InteropServices.COMException)
-                    {
-                        // Ignore errors restoring calculation mode
+                        OperationCleanup.Run(() => ctx.App.Calculation = (Excel.XlCalculation)originalCalculation,
+                            operationFailure);
                     }
                 }
-                ComUtilities.Release(ref refersToRange);
-                ComUtilities.Release(ref nameObj);
+                finally
+                {
+                    ComUtilities.Release(ref refersToRange);
+                    ComUtilities.Release(ref nameObj);
+                }
             }
         });
     }
@@ -285,7 +306,7 @@ public partial class NamedRangeCommands
         return batch.Execute((ctx, ct) =>
         {
             Excel.Name? nameObj = null;
-            dynamic? refersToRange = null;
+            Excel.Range? refersToRange = null;
             try
             {
                 nameObj = FindNameByKey(ctx.Book, name);
@@ -294,7 +315,7 @@ public partial class NamedRangeCommands
                     throw new InvalidOperationException($"Named range '{name}' not found.");
                 }
 
-                string refersTo = nameObj.RefersTo?.ToString() ?? "";
+                string refersTo = ((object?)nameObj.RefersTo)?.ToString() ?? "";
                 refersToRange = nameObj.RefersToRange;
                 object? rawValue = refersToRange?.Value2;
                 object? value;
@@ -344,25 +365,34 @@ public partial class NamedRangeCommands
         {
             Excel.Name? existing = null;
             Excel.Name? created = null;
-            dynamic? namesCollection = null;
+            Excel.Names? namesCollection = null;
             try
             {
                 // Check if parameter already exists
-                existing = FindNameByKey(ctx.Book, name);
+                existing = FindExistingNameForCreation(ctx.Book, name);
                 if (existing != null)
                 {
                     throw new InvalidOperationException($"Named range '{name}' already exists");
                 }
 
-                // Create new named range
                 namesCollection = ctx.Book.Names;
-                // Remove any existing = prefix to avoid double ==
-                string formattedReference = reference.TrimStart('=');
-                // Add exactly one = prefix (required by Excel COM API)
-                formattedReference = $"={formattedReference}";
-                created = namesCollection.Add(name, formattedReference);
+                string formula = $"={reference.TrimStart('=')}";
+                string r1c1Formula = ToR1C1Formula(ctx.App, formula);
+                // Names.Add parses decimal separators locally; the property setter accepts invariant formulas.
+                created = namesCollection.Add(Name: name, RefersTo: "=0");
+                if (created is null)
+                    throw new InvalidOperationException(
+                        $"Excel did not confirm creating named range '{name}'. Inspect workbook names before retrying.");
+                created.RefersToR1C1 = r1c1Formula;
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Dummy return for batch.Execute
+            }
+            catch (Exception ex) when (created is not null && CreatedObjectFailure.CanReport(ex))
+            {
+                throw DescribeCreatedNameFailure(name, ex, () =>
+                    (object)created.RefersToR1C1 is string retainedReference
+                        ? retainedReference
+                        : throw new InvalidOperationException("Excel did not return the retained name's reference."));
             }
             finally
             {
@@ -371,6 +401,42 @@ public partial class NamedRangeCommands
                 ComUtilities.Release(ref existing);
             }
         });
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "A failed retained-name inspection is combined with the original creation failure and rethrown; neither failure is suppressed.")]
+    internal static InvalidOperationException DescribeCreatedNameFailure(
+        string name, Exception cause, Func<string> readReference)
+    {
+        string remainingState;
+        try
+        {
+            remainingState = $"Named range '{name}' remains with R1C1 reference '{readReference()}'.";
+        }
+        catch (Exception inspectionFailure) when (inspectionFailure is not OperationCanceledException)
+        {
+            remainingState = $"The current reference of named range '{name}' could not be inspected.";
+            cause = cause is COMException assignmentFailure
+                ? new NamedRangeAssignmentFailure(assignmentFailure, inspectionFailure)
+                : new AggregateException(cause, inspectionFailure);
+        }
+        return CreatedObjectFailure.CreateDescribed(
+            "Assigning the requested reference",
+            $"named range '{name}'",
+            $"{remainingState} It was not deleted automatically; inspect workbook names before retrying.",
+            cause);
+    }
+
+    private sealed class NamedRangeAssignmentFailure : COMException
+    {
+        public NamedRangeAssignmentFailure(COMException assignmentFailure, Exception inspectionFailure)
+            : base($"{assignmentFailure.Message} Retained-reference inspection also failed: {inspectionFailure.Message}" +
+                (inspectionFailure is COMException com ? $" [COM: 0x{com.HResult:X8}]" : string.Empty),
+                new AggregateException(assignmentFailure, inspectionFailure))
+        {
+            // Keep the primary native code discoverable while retaining both exception objects.
+            HResult = assignmentFailure.HResult;
+        }
     }
 
     /// <inheritdoc />
@@ -398,13 +464,8 @@ public partial class NamedRangeCommands
                     throw new InvalidOperationException($"Named range '{name}' not found.");
                 }
 
-                // Remove any existing = prefix to avoid double ==
-                string formattedReference = reference.TrimStart('=');
-                // Add exactly one = prefix (required by Excel COM API)
-                formattedReference = $"={formattedReference}";
-
-                // Update the reference
-                nameObj.RefersTo = formattedReference;
+                string formula = $"={reference.TrimStart('=')}";
+                nameObj.RefersToR1C1 = ToR1C1Formula(ctx.App, formula);
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Dummy return for batch.Execute
             }

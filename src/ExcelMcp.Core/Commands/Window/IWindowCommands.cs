@@ -4,6 +4,22 @@ using Sbroenne.ExcelMcp.Core.Models;
 
 namespace Sbroenne.ExcelMcp.Core.Commands.Window;
 
+/// <summary>Observed result of an explicit Excel window visibility change.</summary>
+public sealed class WindowVisibilityResult : OperationResult
+{
+    /// <summary>Whether Excel's native window is visible.</summary>
+    public bool IsVisible { get; set; }
+    /// <summary>Whether the revealed Excel window or its blocking dialog is in the foreground.</summary>
+    public bool IsForeground { get; set; }
+}
+
+/// <summary>Observed result of arranging the Excel window.</summary>
+public sealed class WindowArrangeResult : OperationResult
+{
+    /// <summary>Whether Windows granted foreground focus after the placement was confirmed.</summary>
+    public bool IsForeground { get; set; }
+}
+
 /// <summary>
 /// Result containing Excel window state information.
 /// </summary>
@@ -37,23 +53,31 @@ public class WindowInfoResult : OperationResult
 /// split panes, set zoom, and control gridlines, headings, outline symbols, and formula display.
 /// Set status bar text to give users real-time feedback during operations.
 ///
-/// VISIBILITY: 'show' makes Excel visible AND brings to front. 'hide' hides Excel.
+/// VISIBILITY: 'show' reveals/restores Excel and reports whether Windows granted foreground focus. 'hide' hides Excel.
+/// Both work while Excel is waiting on a blocking dialog. Confirmed blocking dialogs automatically use the same show behavior.
 /// Visibility changes are reflected in session metadata (session list shows updated state).
 ///
 /// WINDOW STATE values: 'normal', 'minimized', 'maximized'.
 ///
 /// ARRANGE presets: 'left-half', 'right-half', 'top-half', 'bottom-half', 'center', 'full-screen'.
+/// Arrange verifies the requested placement and reports whether Windows granted foreground focus.
+/// A focus refusal does not fail a verified placement; an incorrect placement is an error.
 ///
 /// STATUS BAR: 'set-status-bar' displays text in Excel's status bar. 'clear-status-bar' restores default.
 ///
 /// WORKSHEET VIEW: View properties belong to a workbook window and apply to the named active worksheet.
-/// 'freeze-panes' uses row and column counts above/left of the pane boundary.
+/// 'freeze-panes' replaces existing pane boundaries with counts from the top/left,
+/// without selecting a boundary cell. Page Layout view must be changed to Normal
+/// in Excel before freezing; the command does not change the view mode.
 /// 'set-split' creates movable panes and disables frozen panes.
 /// Zoom must be between 10 and 400 percent.
 /// </summary>
 [ServiceCategory("Window")]
 [McpTool("window", Title = "Window Management", Destructive = false, Category = "settings",
-    Description = "Control Excel window visibility, position, state, status bar, and worksheet-specific views. VIEW: get-view, freeze-panes, unfreeze-panes, set-split, set-zoom, and set-display-options for gridlines, headings, outline symbols, and formulas. get-view activates the workbook window and requested worksheet without restoring the prior active view; it is not inspection-only. freeze-panes uses row/column counts above and left of the pane boundary. set-split creates movable panes and disables frozen panes. Zoom range: 10-400. VISIBILITY: show makes Excel visible and brings it to front; hide hides it. WINDOW STATE: normal, minimized, maximized. ARRANGE presets: left-half, right-half, top-half, bottom-half, center, full-screen.")]
+    Description = "Control Excel window visibility, position, state, status bar, and worksheet views. " +
+        "VIEW: get-view reports actual topLeftCell, selectionKind, selectedRangeAddress, activeCellAddress, panes, zoom, and display settings. set-view scrolls to top_left_cell and optionally selects a cell or continuous range with select; omitted select keeps the selection. Both activate the workbook window and worksheet and leave it active; get-view is not inspection-only. set-view preserves panes and controls the last (bottom/right) pane; frozen or hidden rows/columns may adjust the actual position. Save explicitly afterwards to retain the view. freeze-panes replaces existing panes using row/column counts from the top-left, activates the worksheet, and keeps the selection; Page Layout view is rejected, so ask the user to switch to Normal view. set-split creates movable panes and removes frozen panes. set-zoom accepts 10-400 and set-display-options controls gridlines, headings, outline symbols, and formulas. " +
+        "VISIBILITY: show reveals Excel and reports isVisible and isForeground (Windows may refuse focus); hide hides it. Both work while a dialog is open; dialogs are never answered or dismissed. " +
+        "WINDOW STATE: normal, minimized, maximized. ARRANGE presets: left-half, right-half, top-half, bottom-half, center, full-screen; a verified placement succeeds even if Windows refuses focus.")]
 [McpReadOnlyActions("get-context", "get-info")]
 public interface IWindowCommands
 {
@@ -68,19 +92,19 @@ public interface IWindowCommands
     WindowContextResult GetContext(IExcelBatch batch);
 
     /// <summary>
-    /// Makes the Excel window visible and brings it to the foreground.
+    /// Makes Excel visible and reports whether Windows granted foreground focus.
     /// Restores a minimized window to its previous normal or maximized state.
     /// </summary>
     /// <param name="batch">Excel batch session</param>
     [ServiceAction("show")]
-    OperationResult Show(IExcelBatch batch);
+    WindowVisibilityResult Show(IExcelBatch batch);
 
     /// <summary>
     /// Hides the Excel window.
     /// </summary>
     /// <param name="batch">Excel batch session</param>
     [ServiceAction("hide")]
-    OperationResult Hide(IExcelBatch batch);
+    WindowVisibilityResult Hide(IExcelBatch batch);
 
     /// <summary>
     /// Brings the Excel window to the foreground without changing visibility.
@@ -118,13 +142,14 @@ public interface IWindowCommands
     OperationResult SetPosition(IExcelBatch batch, double? left = null, double? top = null, double? width = null, double? height = null);
 
     /// <summary>
-    /// Arranges the Excel window using a named preset position.
-    /// Makes Excel visible if hidden.
+    /// Arranges the Excel window using a named preset position and verifies the resulting placement.
+    /// Makes Excel visible if hidden. Returns whether Windows granted foreground focus; focus refusal
+    /// does not fail a verified placement.
     /// </summary>
     /// <param name="batch">Excel batch session</param>
     /// <param name="preset">Preset name: 'left-half', 'right-half', 'top-half', 'bottom-half', 'center', 'full-screen'</param>
     [ServiceAction("arrange")]
-    OperationResult Arrange(IExcelBatch batch, [RequiredParameter] string preset);
+    WindowArrangeResult Arrange(IExcelBatch batch, [RequiredParameter] string preset);
 
     /// <summary>
     /// Sets the Excel status bar text. The text is visible at the bottom of the Excel window.
@@ -152,8 +177,33 @@ public interface IWindowCommands
     WorksheetViewResult GetView(IExcelBatch batch, [RequiredParameter] string sheetName);
 
     /// <summary>
+    /// Sets the last pane's scroll position and optionally selects a cell or continuous range.
+    /// Activates the named worksheet and leaves it active, preserving panes, view mode, zoom,
+    /// display settings, and omitted selection. Returns the actual resulting view; frozen or
+    /// hidden rows and columns may adjust the position. Does not save or intentionally show Excel.
+    /// Save explicitly to retain the opening view. Changes are not rolled back on failure.
+    /// </summary>
+    /// <param name="batch">Excel batch session</param>
+    /// <param name="sheetName">Worksheet whose view should be changed</param>
+    /// <param name="topLeftCell">One cell on the named worksheet, such as A1; controls the last bottom/right pane</param>
+    /// <param name="select">Optional cell or continuous range on the named worksheet, such as A1 or A1:B3; omitted keeps selection</param>
+    [ServiceAction("set-view")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1716",
+        Justification = "The parameter defines the requested --select CLI flag and matching select MCP/Service input; this interface is not an external extension API.")]
+    WorksheetViewResult SetView(
+        IExcelBatch batch,
+        [RequiredParameter] string sheetName,
+        [RequiredParameter] string topLeftCell,
+        string? select = null);
+
+    /// <summary>
     /// Freezes rows above and columns left of a pane boundary.
     /// At least one of frozenRows or frozenColumns must be greater than zero.
+    /// Activates the requested worksheet, replaces existing pane boundaries, and scrolls
+    /// frozen directions to the start without changing the selection.
+    /// Rejects Page Layout view before changing pane settings or selection; switch
+    /// to Normal view in Excel and retry. Does not automatically undo partial changes
+    /// if a later Excel operation fails.
     /// </summary>
     /// <param name="batch">Excel batch session</param>
     /// <param name="sheetName">Worksheet whose panes should be frozen</param>

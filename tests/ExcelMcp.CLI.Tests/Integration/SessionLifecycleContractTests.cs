@@ -1,5 +1,5 @@
-using System.IO.Compression;
 using Sbroenne.ExcelMcp.CLI.Tests.Helpers;
+using Sbroenne.ExcelMcp.Tests.Infrastructure;
 using Sbroenne.ExcelMcp.Tests.Helpers;
 using Xunit;
 using Xunit.Abstractions;
@@ -36,8 +36,7 @@ public sealed class SessionLifecycleContractTests : IDisposable
         Assert.Contains("close", output, StringComparison.Ordinal);
         Assert.Contains("list", output, StringComparison.Ordinal);
         Assert.Contains("test", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("save a session", output, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("session save", output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("save", output, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -51,15 +50,15 @@ public sealed class SessionLifecycleContractTests : IDisposable
         {
             Assert.Equal(0, result.ExitCode);
             Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-            Assert.True(json.RootElement.GetProperty("running").GetBoolean());
+            Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
             Assert.Equal(
                 "running",
-                json.RootElement.GetProperty("daemonState").GetString());
+                json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
         }
     }
 
     [Fact]
-    public async Task SessionSave_IsRejectedAsAnUnknownCommand()
+    public async Task SessionSave_MissingSession_ReturnsSessionNotFound()
     {
         var result = await CliProcessHelper.RunAsync(
             ["session", "save", "--session", "missing-session"],
@@ -67,8 +66,8 @@ public sealed class SessionLifecycleContractTests : IDisposable
         var output = result.Stdout + result.Stderr;
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("Unknown command", output, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("save", output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("SessionNotFound", output, StringComparison.Ordinal);
+        Assert.Contains("missing-session", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -128,7 +127,7 @@ public sealed class SessionLifecycleContractTests : IDisposable
             {
                 if (string.Equals(fileName, "normal.xlsx", StringComparison.Ordinal))
                 {
-                    CreateMinimalWorkbook(path);
+                    SavedWorkbookTemplates.CopyBlankTo(path);
                 }
                 else
                 {
@@ -147,23 +146,23 @@ public sealed class SessionLifecycleContractTests : IDisposable
             _output.WriteLine(result.Stdout);
             Assert.Equal(expectedCanOpen ? 0 : 1, result.ExitCode);
             Assert.Equal(expectedCanOpen, json.RootElement.GetProperty("success").GetBoolean());
-            Assert.Equal(createFile, json.RootElement.GetProperty("exists").GetBoolean());
-            Assert.Equal(expectedValid, json.RootElement.GetProperty("isValid").GetBoolean());
-            Assert.Equal(expectedCanOpen, json.RootElement.GetProperty("canOpen").GetBoolean());
-            Assert.Equal(irmSignature, json.RootElement.GetProperty("isIrmProtected").GetBoolean());
-            Assert.Equal(expectedReadOnly, json.RootElement.GetProperty("willOpenReadOnly").GetBoolean());
-            Assert.Equal(expectedVisible, json.RootElement.GetProperty("requiresVisibleSession").GetBoolean());
-            Assert.Equal(Path.GetFullPath(path), json.RootElement.GetProperty("filePath").GetString());
-            Assert.Equal(Path.GetExtension(path), json.RootElement.GetProperty("extension").GetString());
+            Assert.Equal(createFile, json.RootElement.GetProperty("data").GetProperty("exists").GetBoolean());
+            Assert.Equal(expectedValid, json.RootElement.GetProperty("data").GetProperty("isValid").GetBoolean());
+            Assert.Equal(expectedCanOpen, json.RootElement.GetProperty("data").GetProperty("canOpen").GetBoolean());
+            Assert.Equal(irmSignature, json.RootElement.GetProperty("data").GetProperty("isIrmProtected").GetBoolean());
+            Assert.Equal(expectedReadOnly, json.RootElement.GetProperty("data").GetProperty("willOpenReadOnly").GetBoolean());
+            Assert.Equal(expectedVisible, json.RootElement.GetProperty("data").GetProperty("requiresVisibleSession").GetBoolean());
+            Assert.Equal(Path.GetFullPath(path), json.RootElement.GetProperty("data").GetProperty("filePath").GetString());
+            Assert.Equal(Path.GetExtension(path), json.RootElement.GetProperty("data").GetProperty("extension").GetString());
             Assert.Equal(originalBytes?.LongLength ?? 0,
-                json.RootElement.GetProperty("size").GetInt64());
+                json.RootElement.GetProperty("data").GetProperty("size").GetInt64());
             Assert.Equal(originalModified,
-                json.RootElement.GetProperty("lastModified").GetDateTime());
+                json.RootElement.GetProperty("data").GetProperty("lastModified").GetDateTime());
             Assert.False(json.RootElement.TryGetProperty("isError", out _),
                 "File preflight is a diagnostic result, not a tool execution failure.");
             if (!expectedCanOpen)
             {
-                Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("message").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("data").GetProperty("message").GetString()));
             }
 
             Assert.Equal(createFile, File.Exists(path));
@@ -173,28 +172,6 @@ public sealed class SessionLifecycleContractTests : IDisposable
                 Assert.Equal(originalModified, File.GetLastWriteTime(path));
             }
         }
-    }
-
-    private static void CreateMinimalWorkbook(string path)
-    {
-        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        WriteEntry(archive, "[Content_Types].xml",
-            """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""");
-        WriteEntry(archive, "_rels/.rels",
-            """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
-        WriteEntry(archive, "xl/workbook.xml",
-            """<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""");
-        WriteEntry(archive, "xl/_rels/workbook.xml.rels",
-            """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""");
-        WriteEntry(archive, "xl/worksheets/sheet1.xml",
-            """<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>""");
-    }
-
-    private static void WriteEntry(ZipArchive archive, string name, string content)
-    {
-        var entry = archive.CreateEntry(name);
-        using var writer = new StreamWriter(entry.Open());
-        writer.Write(content);
     }
 
     public void Dispose()

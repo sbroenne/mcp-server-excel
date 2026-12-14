@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sbroenne.ExcelMcp.ComInterop.Session;
 using Sbroenne.ExcelMcp.Core.Commands;
+using Sbroenne.ExcelMcp.Core.Utilities;
 using Xunit;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -37,6 +38,8 @@ public sealed class PowerQueryEvaluateCancellationTests
         var exception = Assert.Throws<TimeoutException>(() =>
             commands.Evaluate(batch, "let Source = #table({\"Value\"}, {{1}}) in Source"));
 
+        var cause = Assert.IsType<OperationCanceledException>(exception.InnerException);
+        Assert.Equal(batch.CapturedToken, cause.CancellationToken);
         Assert.Contains("Power Query evaluate timed out", exception.Message);
     }
 
@@ -53,13 +56,15 @@ public sealed class PowerQueryEvaluateCancellationTests
 
         public int? ExcelProcessId => null;
 
-        public TimeSpan OperationTimeout => TimeSpan.FromMilliseconds(10);
+        public TimeSpan OperationTimeout => TimeSpan.FromMilliseconds(50);
 
         public bool IsExcelVisible => false;
 
         public CancellationToken CapturedToken { get; private set; }
 
         public bool CancelDuringExecution { get; init; }
+
+        public Exception? ExecutionFailure { get; init; }
 
         public void Dispose()
         {
@@ -75,12 +80,12 @@ public sealed class PowerQueryEvaluateCancellationTests
             CancellationToken cancellationToken = default)
         {
             CapturedToken = cancellationToken;
+            if (ExecutionFailure is not null)
+                throw ExecutionFailure;
             if (CancelDuringExecution)
             {
                 Assert.True(
-                    SpinWait.SpinUntil(
-                        () => cancellationToken.IsCancellationRequested,
-                        TimeSpan.FromSeconds(1)),
+                    cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)),
                     "The evaluation operation token did not expire.");
                 throw new OperationCanceledException(cancellationToken);
             }
@@ -100,4 +105,26 @@ public sealed class PowerQueryEvaluateCancellationTests
     }
 
     private sealed class ProbeException : Exception;
+
+    [Fact]
+    public void DataOperationWait_DeadlineExpires_ReportsTimeoutWithOriginalCause()
+    {
+        using var batch = new CapturingBatch { CancelDuringExecution = true };
+        var failure = Assert.Throws<TimeoutException>(() =>
+            ExcelBatchWait.Execute(batch, batch.OperationTimeout, (_, _) => 1));
+        var cause = Assert.IsType<OperationCanceledException>(failure.InnerException);
+        Assert.Equal(batch.CapturedToken, cause.CancellationToken);
+        Assert.Equal("Timeout", OperationFailureClassifier.Classify(failure));
+        Assert.Contains("wait expired", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("execution may still be pending", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DataOperationWait_ExcelCancels_PreservesExecutionFailure()
+    {
+        var cause = new OperationCanceledException("Excel cancelled execution.");
+        using var batch = new CapturingBatch { ExecutionFailure = cause };
+        Assert.Same(cause, Assert.Throws<OperationCanceledException>(() =>
+            ExcelBatchWait.Execute(batch, TimeSpan.FromSeconds(5), (_, _) => 1)));
+    }
 }

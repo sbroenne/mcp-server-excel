@@ -1,5 +1,102 @@
 # Development Workflow
 
+## Build and check ownership
+
+Use PowerShell 7.4+ and the SDK selected by `global.json`. Start with the
+[setup guide](agents/development.md) and install the normal
+[commit hook](PRE-COMMIT-SETUP.md). The working loop is editor/compiler feedback,
+selected Release build, quick commit checks, CI, and independent review.
+
+For affected checks:
+
+```powershell
+& .\build.ps1 plan --base-ref origin/main --output artifacts\validation-plan.json
+& .\build.ps1 validate --plan artifacts\validation-plan.json
+```
+
+Inspect the plan first. The validation command runs the selected full local
+plan, not the reduced commit checks. CI owns supported process, tooling, npm
+and distribution checks; local process runs are appropriate when their boundary
+changes, not as a blanket pre-push requirement. Run selected real-Excel checks
+locally because ordinary hosted runners do not have desktop Excel. Commands
+and explicit test groups are in [tests/README](../tests/README.md).
+
+`scripts/Get-ValidationPlan.ps1` selects checks through explicit changed-path
+and feature-label rules, not source-reference analysis or rebuild decisions.
+`build.ps1` calls shared PowerShell coordination directly; there is no custom
+C# build executable, SDK bootstrap or tool-output cache. MSBuild evaluates
+projects/imports and owns restore, dependency builds and incremental compilation.
+Selection and CI completion need only PowerShell, so their Actions jobs do not
+install the .NET SDK.
+
+The commit hook builds selected inputs and uses the `Commit` projection of
+`Fast`: CLI, MCP Server, Core and Service, excluding `AdapterTestKind=System`
+and `Speed=Slow`. CI retains the full `Fast`, `Process` and `Tooling`
+partitions. A shared input can require a complete solution build even though the
+hook executes only deterministic product tests. In CI, the first selected group
+in Fast/Process/Tooling order owns that complete build; other groups build their
+selected projects and dependencies. `Build-CiInputs.ps1` performs those builds.
+
+The MCP compilation checks documentation counts through EXL030 using the
+compiled Core manifest. There is no separate source scanner or count updater.
+The existing xUnit architecture test exports the built Excel inventory.
+Standard `dotnet test` uses `tests/strict.runsettings` to reject empty selections,
+skips and runner warnings. Shared PowerShell adds bounded process ownership and
+checks discovered-versus-executed names for Excel and acceptance runs.
+Test-only edits select their owning project group; unit and recording-only
+protocol tests do not select Excel. Real-Excel MCP transport fixtures and their
+shared helpers select Excel coverage. Shared runtime helpers intentionally select broader
+runtime and acceptance coverage rather than maintaining a second source analyser.
+Package preparation belongs to the existing PowerShell commands.
+PR CI runs npm checks and prepares only distributions affected by package inputs.
+Main/manual CI and release preparation remain complete. Runtime-source-only PRs
+retain product checks but defer distribution-only defects to complete main checks.
+Explicit `Build-ReleasePackages.ps1 -Components ...` runs may narrow components.
+The same packaging commands are available for local troubleshooting; a complete
+local package run is not required for every edit or commit. Actions runs cheap
+extension source checks before expensive packaging and retains checks of
+the finished distributions. Publication stays in authorized Actions workflows.
+
+For the constraints behind this workflow, including completion checks, output
+isolation and owned-process cleanup, follow [build rules](../scripts/AGENTS.md).
+
+Release/publication procedures: [release strategy](RELEASE-STRATEGY.md),
+[extension development](../vscode-extension/DEVELOPMENT.md), and
+[plugin publication](../.github/workflows/docs/publish-plugins-setup.md#maintenance-and-updates).
+
+## Investigating a slow workbook close
+
+Close responses automatically include `closeTimingsMs`: a compact object mapping
+each measured step to its duration in milliseconds, rounded to two decimal
+places. No environment setting or local timing files are needed.
+`excelcli session close` returns this object under `data.closeTimingsMs`;
+the MCP `file` tool's `close` action returns `closeTimingsMs` directly.
+
+Measurements cover readiness, saving, workbook close, release of Excel objects,
+Excel thread exit, and `worker-completion`: the final work in the background
+copy of ExcelMcp after the workbook request finishes. Only steps
+that ran are included: for example, `save` is absent when saving was not
+requested. Repeated work within a step is accumulated. Some steps include other
+steps, so do not add all durations together.
+
+The timing object is normally smaller than 1 KB. It contains only step names
+and durations, not workbook data, paths, session IDs, or exception messages.
+It is returned to the calling agent, not sent as usage reporting.
+Failures retain their original error and any collected measurements; a duration
+does not establish that its step succeeded or that pending Excel work stopped.
+Closing returns after any requested save, confirmed workbook close, applicable
+Excel Quit, and release of the acquired Excel objects. It does not force general
+memory cleanup or wait for the Excel process to disappear. After confirmed
+release, that Excel process is no longer tracked. Failures and uncertain work
+retain their recovery information.
+
+An already-empty background copy of ExcelMcp stops through the existing
+stop-after-reply mechanism. Its completion reply carries the final status, so
+normal close needs no separate status or stop request. Its existing record
+keeps that completion available until the controller reads it, even if the
+background copy exits first. This does not start a new process or exit watcher.
+Saving rules and protection of other workbooks are unchanged.
+
 ## 🚨 **IMPORTANT: All Changes Must Use Pull Requests**
 
 **Direct commits to `main` are not allowed.** All changes must go through the Pull Request (PR) process to ensure:
@@ -142,7 +239,7 @@ dotnet test tests\ExcelMcp.Service.Tests\ExcelMcp.Service.Tests.csproj -c Releas
 ```
 
 **Before Commit:** Rerun affected tests and applicable repository checks.
-The hook selects staged changes with the same C# policy used by PR CI, including
+The hook selects staged changes with the same PowerShell policy used by PR CI, including
 affected dependencies. It does not automatically run every workbook feature or
 all acceptance scenarios after a feature-local edit. Full acceptance remains
 available explicitly and is selected for shared runtime boundaries.
@@ -297,33 +394,23 @@ When adding a new service category to Core:
 
 ## MCP tool implementation
 
-Most MCP tools come from the Core contract and source generator. Add manual
-routing only when a tool owns additional metadata or atomic operations that do
-not require a session. MCP calls the shared service in-process; it does not
-connect to the CLI daemon.
+Feature MCP tools come from the Core contract and source generator. This includes
+worksheet actions with and without an open session, and screenshot image results.
+Only file/session tools retain handwritten routing. MCP calls its own controller
+through the Service bridge. The controller routes Excel work to private workers
+hosting the shared Service; MCP does not connect to the CLI daemon.
 
 The official SDK registers tools with `WithToolsFromAssembly` and supplies
-dependencies and cancellation tokens. For a manual tool, enter the shared async
-execution boundary and delegate to the generated route. For example, this helper lists
-worksheets through the existing Sheet route:
+dependencies and cancellation tokens. Generated tools use the shared async
+execution boundary and generated Service routes. Session requirements come from
+each Core action's batch parameter; a tool containing both kinds of action has
+an optional session input, checked for each requested action. An explicit
+`ServiceCategory.CommandName` preserves an existing CLI/batch name when it differs
+from the MCP tool name.
 
-```csharp
-public static Task<CallToolResult> ListWorksheets(
-    ServiceBridge.ServiceBridge bridge,
-    string workbook_session_id,
-    CancellationToken cancellationToken = default)
-{
-    return ExcelToolsBase.ExecuteToolActionAsync(
-        "worksheet",
-        ServiceRegistry.Sheet.ToActionString(SheetAction.List),
-        () => ServiceRegistry.Sheet.RouteAction(
-            SheetAction.List,
-            workbook_session_id,
-            (command, id, args) =>
-                ExcelToolsBase.ForwardToServiceAsync(bridge, command, id, args, cancellationToken)),
-        cancellationToken);
-}
-```
+The generated screenshot tool selects the MCP image converter from its declared
+`ScreenshotResult` return type. The converter packages image content and metadata
+only; it owns no tool definition, input checks, or Excel access.
 
 `ExecuteToolActionAsync` supplies common telemetry and result conversion. Use shared
 `JsonOptions` for additional payloads. Tool failures set the actual SDK
@@ -336,15 +423,18 @@ may send every advertised default. The filters also reject omitted fields listed
 input schema with a structured `InvalidInput` response naming the missing field;
 the SDK still owns binding and injected parameters.
 
-Each host owns its bridge through dependency injection. Ordinary shutdown attempts
-to save remaining sessions. Explicit `file close` defaults to `save:false` and
-discards edits. A cancelled open/create reclaims its eventual workbook without
-resetting unrelated sessions. Cancellation is not a transaction or undo.
+Each host owns its bridge through dependency injection. Ordinary shutdown closes
+saved owned workbooks and leaves unsaved ones open and visible without saving or
+discarding. Attached workbooks stay untouched. Explicit `file close` defaults to `save:false` and
+discards edits. A cancelled or expired open/create retains its original execution,
+eventual workbook, session identity, and path claim without resetting unrelated
+sessions. The affected Excel window is revealed when possible. Cancellation is
+not a transaction, undo, or permission to close the workbook.
 
 Protocol cancellation tests send `notifications/cancelled` explicitly and verify
-the server's cleanup. Cancelling an SDK client's local wait alone does not prove
+the server's retained ownership and eventual outcome. Cancelling an SDK client's local wait alone does not prove
 that it sent this notification: the 2.2.0 client was observed to stop waiting
-without sending it. Keep this client-side limitation separate from server cleanup
+without sending it. Keep this client-side limitation separate from server cancellation handling
 and do not replace the SDK's server cancellation handling with a custom protocol.
 
 Tool and parameter descriptions should explain server-specific behavior,
@@ -361,8 +451,8 @@ stdout is reserved for JSON-RPC.
 The server exposes tools, not prompts or resources, and sends no MCP elicitation
 requests. Consent advice in descriptions and instructions must be handled by
 the client; it is not an enforced server dialog. For generated
-skills and minimal server instructions, see
-[Maintaining skills and server guidance](../docs/AGENT-SKILLS.md#authoring-and-packaging).
+native help and minimal server instructions, see
+[Maintaining agent guidance](../docs/AGENT-SKILLS.md#authoring-and-packaging).
 
 ## 📋 **MCP Registry Manifest**
 

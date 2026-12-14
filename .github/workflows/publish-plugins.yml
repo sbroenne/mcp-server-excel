@@ -87,7 +87,7 @@ jobs:
         with:
           path: automation
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
       - name: Checkout exact released source
@@ -105,7 +105,7 @@ jobs:
           path: built-plugins
       - name: Setup .NET for manual repair
         if: inputs.plugin_artifact == ''
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: source/global.json
       - name: Recover or rebuild only the requested release
@@ -130,19 +130,22 @@ jobs:
             }
             Expand-Archive -LiteralPath $payload -DestinationPath built-plugins
           } else {
-            # Older releases predate the prepared payload. Build their exact tag.
+            # Rebuild the exact tag when no prepared payload is available.
+            .\automation\scripts\Install-AdoBuildTools.ps1
             Set-Location source
             dotnet build Sbroenne.ExcelMcp.sln -c Release "-p:Version=$env:VERSION"
-            $generator = Get-Command .\scripts\Build-AgentSkills.ps1
-            if ($generator.Parameters.ContainsKey('GenerateOnly')) {
-              & $generator -GenerateOnly -Version $env:VERSION
-            } else {
-              & $generator -PopulateReferences
+            if (Test-Path -LiteralPath .\scripts\Build-AgentSkills.ps1 -PathType Leaf) {
+              $generator = Get-Command .\scripts\Build-AgentSkills.ps1
+              if ($generator.Parameters.ContainsKey('GenerateOnly')) {
+                & $generator -GenerateOnly -Version $env:VERSION
+              } else {
+                & $generator -PopulateReferences
+              }
             }
             .\scripts\Build-Plugins.ps1 -Version $env:VERSION -OutputDir ..\built-plugins
           }
       - name: Setup Python for Agent Skills validation
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
       - name: Validate prepared skills
@@ -154,6 +157,7 @@ jobs:
             "git+https://github.com/agentskills/agentskills.git@69ef37e9424c0a7ea9dd2293b559e43ec8176379#subdirectory=skills-ref"
           foreach ($plugin in @('excel-mcp', 'excel-cli')) {
             $root = [IO.Path]::GetFullPath((Join-Path 'built-plugins' "$plugin\skills"))
+            if (-not (Test-Path -LiteralPath $root)) { continue }
             $files = @(Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object {
               [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
             })

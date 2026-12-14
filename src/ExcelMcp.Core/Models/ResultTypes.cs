@@ -10,10 +10,16 @@ namespace Sbroenne.ExcelMcp.Core.Models;
 /// </summary>
 public abstract class ResultBase
 {
+    private bool _success;
+
     /// <summary>
     /// Indicates whether the operation was successful
     /// </summary>
-    public bool Success { get; set; }
+    public bool Success
+    {
+        get => _success && string.IsNullOrEmpty(ErrorMessage);
+        set => _success = value;
+    }
 
     /// <summary>
     /// Error message if operation failed
@@ -716,13 +722,8 @@ public class PowerQueryLoadToBothResult : OperationResult
 /// Result for Power Query create operations
 /// Atomic operation: Import M code + Load data to destination in ONE call
 /// </summary>
-public class PowerQueryCreateResult : OperationResult
+public class PowerQueryCreateResult : PowerQueryOperationResult
 {
-    /// <summary>
-    /// Name of the created query
-    /// </summary>
-    public string QueryName { get; set; } = string.Empty;
-
     /// <summary>
     /// Load destination applied
     /// </summary>
@@ -750,23 +751,14 @@ public class PowerQueryCreateResult : OperationResult
     /// </summary>
     public bool DataLoaded { get; set; }
 
-    /// <summary>
-    /// Number of rows loaded (0 if ConnectionOnly)
-    /// </summary>
-    public int RowsLoaded { get; set; }
 }
 
 /// <summary>
 /// Result for Power Query load operations
 /// Atomic operation: Set destination + Refresh data in ONE call
 /// </summary>
-public class PowerQueryLoadResult : OperationResult
+public class PowerQueryLoadResult : PowerQueryOperationResult
 {
-    /// <summary>
-    /// Name of the query
-    /// </summary>
-    public string QueryName { get; set; } = string.Empty;
-
     /// <summary>
     /// Load destination applied
     /// </summary>
@@ -794,10 +786,6 @@ public class PowerQueryLoadResult : OperationResult
     /// </summary>
     public bool DataRefreshed { get; set; }
 
-    /// <summary>
-    /// Number of rows loaded
-    /// </summary>
-    public int RowsLoaded { get; set; }
 }
 
 /// <summary>
@@ -1203,11 +1191,6 @@ public class FileValidationInfo
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Message { get; set; }
 
-    /// <summary>
-    /// File testing reports a diagnostic result, not a tool execution failure.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? IsError { get; }
 }
 
 /// <summary>
@@ -1734,13 +1717,8 @@ public enum PowerQueryPrivacyLevel
 /// <summary>
 /// Result for Power Query refresh operations with error detection
 /// </summary>
-public class PowerQueryRefreshResult : ResultBase
+public class PowerQueryRefreshResult : PowerQueryOperationResult
 {
-    /// <summary>
-    /// Name of the query that was refreshed
-    /// </summary>
-    public string QueryName { get; set; } = string.Empty;
-
     /// <summary>
     /// Whether query has errors after refresh attempt
     /// </summary>
@@ -1766,6 +1744,14 @@ public class PowerQueryRefreshResult : ResultBase
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LoadedToSheet { get; set; }
+
+    /// <summary>Compact Power Query trace summary when requested.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PowerQueryTraceSummaryResult? TraceSummary { get; set; }
+
+    /// <summary>Guidance about trace availability or a slow refresh.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceNote { get; set; }
 }
 
 /// <summary>
@@ -1775,6 +1761,10 @@ public class PowerQueryRefreshResult : ResultBase
 /// </summary>
 public class PowerQueryRefreshAllResult : OperationResult
 {
+    /// <summary>Verified metrics for successfully refreshed queries, excluding skipped or failed queries.</summary>
+    [ResultOutcome]
+    public List<PowerQueryOperationResult> QueryMetrics { get; set; } = [];
+
     /// <summary>
     /// Queries whose worksheet, Data Model, or workbook connection loads were refreshed.
     /// </summary>
@@ -1792,15 +1782,23 @@ public class PowerQueryRefreshAllResult : OperationResult
     public List<PowerQueryRefreshFailure> FailedQueries { get; set; } = [];
 
     /// <summary>
-    /// PivotTables whose caches were refreshed because they depend on refreshed query loads.
+    /// PivotTables refreshed because they depend on refreshed query loads.
     /// Names are qualified with the worksheet name.
     /// </summary>
     public List<string> RefreshedPivotTables { get; set; } = [];
 
     /// <summary>
-    /// PivotTables whose refresh failed. The operation continued with other caches.
+    /// PivotTables whose refresh failed. The operation continued with other PivotTables.
     /// </summary>
     public List<PowerQueryPivotRefreshFailure> FailedPivotTables { get; set; } = [];
+
+    /// <summary>Compact Power Query trace summary when requested.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PowerQueryTraceSummaryResult? TraceSummary { get; set; }
+
+    /// <summary>Guidance about trace availability or a slow or failed refresh.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceNote { get; set; }
 
     /// <summary>
     /// Failure category shared by every failed query; omitted when no query failed or
@@ -1818,7 +1816,7 @@ public class PowerQueryRefreshAllResult : OperationResult
 }
 
 /// <summary>
-/// A PivotTable whose cache refresh failed during Power Query refresh-all.
+/// A PivotTable whose refresh failed during Power Query refresh-all.
 /// </summary>
 public class PowerQueryPivotRefreshFailure
 {
@@ -1861,7 +1859,7 @@ public class WorkbookRefreshAllResult : OperationResult
     /// <summary>PivotTables refreshed; each name is qualified with its worksheet.</summary>
     public List<string> RefreshedPivotTables { get; set; } = [];
 
-    /// <summary>PivotTables whose shared cache failed to refresh.</summary>
+    /// <summary>PivotTables that failed to refresh.</summary>
     public List<WorkbookPivotRefreshFailure> FailedPivotTables { get; set; } = [];
 }
 
@@ -2241,6 +2239,12 @@ public class DataModelMeasureListResult : ResultBase
     /// List of DAX measures in the model
     /// </summary>
     public List<DataModelMeasureInfo> Measures { get; set; } = [];
+
+    /// <summary>
+    /// Informational hint when a table filter returns no measures.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Message { get; set; }
 }
 
 /// <summary>

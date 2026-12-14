@@ -25,8 +25,10 @@ Node.js 18 or later with npm and `npx` is required for the plugins, Claude
 Desktop bundle, and npm installations. The VS Code extension and standalone
 executables do not need Node.js or .NET. NuGet tools require .NET 10.
 
-The plugins and VS Code extension include optional report-formatting guidance;
-no separate skill download is needed. See the
+The CLI plugin bundles a short `excel-cli` quick-start skill. The MCP plugin and
+VS Code extension do not bundle agent skills. Optional
+[report-formatting guidance](https://excelmcpserver.dev/reference/report-formatting/)
+remains available as documentation. See the
 [installation guide](https://excelmcpserver.dev/installation/) for setup,
 updates, and troubleshooting.
 
@@ -37,7 +39,9 @@ updates, and troubleshooting.
 | `excel-mcp-{{VERSION}}.vsix` | VS Code extension for manual installation. |
 | `excel-mcp-{{VERSION}}.mcpb` | Claude Desktop bundle that launches the MCP Server through npm. |
 | `ExcelMcp-MCP-Server-{{VERSION}}-windows.zip` | Standalone MCP Server (`mcp-excel.exe`). |
+| `ExcelMcp-MCP-Server-{{VERSION}}-windows-arm64.zip` | Native ARM64 standalone MCP Server (`mcp-excel.exe`). |
 | `ExcelMcp-CLI-{{VERSION}}-windows.zip` | Standalone CLI (`excelcli.exe`). |
+| `ExcelMcp-CLI-{{VERSION}}-windows-arm64.zip` | Native ARM64 standalone CLI (`excelcli.exe`). |
 
 Before updating, finish your work and explicitly save and close workbook
 sessions. Restart the MCP Server or CLI service to use the updated version;

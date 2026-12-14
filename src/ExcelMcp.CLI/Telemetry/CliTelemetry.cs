@@ -20,8 +20,10 @@ internal static class CliTelemetry
     private static readonly Dictionary<string, string[]> BuiltInActions = new(StringComparer.OrdinalIgnoreCase)
     {
         ["service"] = ["start", "stop", "status", "shutdown", "ping"],
-        ["session"] = ["create", "open", "close", "list", "test"],
-        ["batch"] = ["run"]
+        ["session"] = ["create", "open", "save", "close", "list", "test", "discover", "attach",
+            "notices", "enable-editing", "enable-connections", "enable-macros"],
+        ["batch"] = ["run"],
+        ["list-actions"] = ["run"]
     };
 
     private static readonly string[] HelpFlags = ["--help", "-h"];
@@ -86,7 +88,7 @@ internal static class CliTelemetry
             var invocationTelemetry = CurrentInvocationTelemetry.Value;
             string? resultErrorCategory = null;
             var negativeResult = response?.Success == true &&
-                ServiceResultOutcome.TryReadNegative(response.Result, out _, out resultErrorCategory);
+                ServiceResultOutcome.TryReadNegative(response.Result, out _, out resultErrorCategory, request.Command);
             var expectedNegative = IsExpectedNegative(request, response);
             var succeeded = response?.Success == true && (!negativeResult || expectedNegative);
             var trackedFailureCategory = response?.ErrorCategory
@@ -270,6 +272,8 @@ internal static class CliTelemetry
         var category = ServiceRegistry.ValidActionsByCategory.ContainsKey(args[0])
             ? args[0].ToLowerInvariant()
             : args[0];
+        if (string.Equals(category, "list-actions", StringComparison.OrdinalIgnoreCase))
+            return "list-actions.run";
         // Commands without a subcommand (for example "batch") use the "run" action.
         var action = args.Length > 1 && !args[1].StartsWith('-') ? args[1] : "run";
         return $"{category}.{action}";
@@ -277,6 +281,8 @@ internal static class CliTelemetry
 
     internal static void SignalExit() => _reporter.SignalExit();
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL001",
+        Justification = "Optional telemetry construction/reporting must never change command results or exit codes; dropping a record avoids recursive reporting through a failing pipeline.")]
     internal static void TrackCommandInvocation(
         string command,
         long durationMs,

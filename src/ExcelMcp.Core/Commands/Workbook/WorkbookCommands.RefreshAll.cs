@@ -16,35 +16,35 @@ public partial class WorkbookCommands
         IProgress<ProgressInfo>? progress = null)
     {
         timeout = global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands.NormalizeRefreshTimeout(timeout);
-        using var timeoutCts = new CancellationTokenSource(timeout);
         var result = new WorkbookRefreshAllResult { FilePath = batch.WorkbookPath };
 
-        return batch.Execute((ctx, ct) =>
+        return ExcelBatchWait.Execute(batch, timeout, (ctx, ct) =>
         {
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
             var queryNames = global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands.ReadQueryNames(
                 ctx.Book,
-                linkedCts.Token);
+                ct);
             var queryResult = global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands.RefreshQueries(
                 queryNames,
                 queryName =>
                     global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands.RefreshConnectionByQueryName(
                         ctx.Book,
                         queryName,
-                        linkedCts.Token),
-                linkedCts.Token,
+                        ct),
+                ct,
                 progress);
             result.RefreshedQueries.AddRange(queryResult.RefreshedQueries);
             result.SkippedQueries.AddRange(queryResult.SkippedQueries);
             result.FailedQueries.AddRange(queryResult.FailedQueries);
 
-            RefreshNonPowerQueryConnections(ctx.Book, result, linkedCts.Token, progress);
-            RefreshAllPivotTables(ctx.Book, result, linkedCts.Token, progress);
+            RefreshNonPowerQueryConnections(ctx.Book, result, ct, progress);
+            RefreshAllPivotTables(ctx.Book, result, ct, progress);
             FinalizeWorkbookRefreshAllResult(result);
             return result;
-        }, timeoutCts.Token);
+        });
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Reports each refresh failure with its connection name, original message, exception type and HRESULT; cancellation and disconnection are not recordable.")]
     private static void RefreshNonPowerQueryConnections(
         Excel.Workbook workbook,
         WorkbookRefreshAllResult result,
@@ -106,13 +106,14 @@ public partial class WorkbookCommands
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Reports each PivotTable refresh failure with the original message, exception type and HRESULT; cancellation and disconnection propagate.")]
     private static void RefreshAllPivotTables(
         Excel.Workbook workbook,
         WorkbookRefreshAllResult result,
         CancellationToken cancellationToken,
         IProgress<ProgressInfo>? progress)
     {
-        var cacheOutcomes = new Dictionary<int, WorkbookPivotRefreshFailure?>();
         Excel.Sheets? worksheets = null;
         try
         {
@@ -137,57 +138,34 @@ public partial class WorkbookCommands
                             pivotTable = pivotTables.Item(j);
                             pivotCache = pivotTable.PivotCache();
                             string pivotName = pivotTable.Name;
-                            int cacheIndex = pivotCache.Index;
-                            if (!cacheOutcomes.TryGetValue(cacheIndex, out var failure))
+                            progress?.Report(new ProgressInfo
                             {
-                                progress?.Report(new ProgressInfo
-                                {
-                                    Current = result.RefreshedPivotTables.Count + result.FailedPivotTables.Count,
-                                    Total = result.RefreshedPivotTables.Count + result.FailedPivotTables.Count + 1,
-                                    Message = $"Refreshing PivotTable '{sheetName}!{pivotName}'"
-                                });
-
-                                try
-                                {
-                                    PivotTableRefreshHelper.RefreshSynchronously(
-                                        pivotTable,
-                                        pivotCache,
-                                        cancellationToken,
-                                        $"PivotTable '{sheetName}!{pivotName}'");
-                                    cancellationToken.ThrowIfCancellationRequested();
-
-                                    cacheOutcomes.Add(cacheIndex, null);
-                                    failure = null;
-                                }
-                                catch (Exception ex) when (
-                                    global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands
-                                        .IsRecordableQueryFailure(ex, cancellationToken))
-                                {
-                                    failure = new WorkbookPivotRefreshFailure
-                                    {
-                                        SheetName = sheetName,
-                                        PivotTableName = pivotName,
-                                        ErrorMessage = ex.Message,
-                                        ExceptionType = ex.GetType().Name,
-                                        HResult = $"0x{ex.HResult:X8}"
-                                    };
-                                    cacheOutcomes.Add(cacheIndex, failure);
-                                }
-                            }
-
-                            if (failure == null)
+                                Current = result.RefreshedPivotTables.Count + result.FailedPivotTables.Count,
+                                Total = result.RefreshedPivotTables.Count + result.FailedPivotTables.Count + 1,
+                                Message = $"Refreshing PivotTable '{sheetName}!{pivotName}'"
+                            });
+                            try
                             {
+                                PivotTableRefreshHelper.RefreshSynchronously(
+                                    pivotTable,
+                                    pivotCache,
+                                    cancellationToken,
+                                    $"PivotTable '{sheetName}!{pivotName}'");
+                                cancellationToken.ThrowIfCancellationRequested();
+
                                 result.RefreshedPivotTables.Add($"{sheetName}!{pivotName}");
                             }
-                            else
+                            catch (Exception ex) when (
+                                global::Sbroenne.ExcelMcp.Core.Commands.PowerQueryCommands
+                                    .IsRecordableQueryFailure(ex, cancellationToken))
                             {
                                 result.FailedPivotTables.Add(new WorkbookPivotRefreshFailure
                                 {
                                     SheetName = sheetName,
                                     PivotTableName = pivotName,
-                                    ErrorMessage = failure.ErrorMessage,
-                                    ExceptionType = failure.ExceptionType,
-                                    HResult = failure.HResult
+                                    ErrorMessage = ex.Message,
+                                    ExceptionType = ex.GetType().Name,
+                                    HResult = $"0x{ex.HResult:X8}"
                                 });
                             }
                         }

@@ -5,16 +5,15 @@ generation, validation, and publication. `sbroenne/mcp-server-excel-plugins` is
 output-only: never fix generated files there by hand.
 
 The two plugins contain launch configuration, an argument-safe CLI wrapper, and
-complete skills, not bundled runtimes. They use the public npm packages through
+no bundled runtimes. Only the CLI plugin bundles a skill: the short `excel-cli` quick start. They use the public npm packages through
 `npx` and require Node.js 18 or later.
 
 ## Required secret
 
 Keep the existing `PLUGINS_REPO_TOKEN` repository secret. It needs contents-write
 access to `sbroenne/mcp-server-excel-plugins`; a suitably scoped PAT or GitHub App
-token is sufficient for publication. Awesome Copilot listing updates are a
-separate manual workflow with their own credentials; publication never calls it
-or forwards those credentials.
+token is sufficient for publication. Awesome Copilot listings are edited manually;
+publication does not update them.
 Create the credential outside the workflow and store it with:
 
 ```powershell
@@ -29,8 +28,7 @@ attempting publication. Never print the credential.
 `release.yml` builds and verifies every package through
 `scripts\Build-ReleasePackages.ps1`. Each standalone runtime is published once;
 the extension reuses the MCP executable, while the Claude bundle contains a
-direct npx configuration rather than a runtime. Complete skills are generated once for the package set and consumed by the
-plugins and extension.
+direct npx configuration rather than a runtime. Only the CLI plugin bundles a skill.
 
 After GitHub Release assets and npm packages exist, the release calls
 `publish-plugins.yml` as a reusable workflow with the exact tag, final release
@@ -46,7 +44,7 @@ repair path; registry failures are recovered through a new patch release.
 
 ## Publish only changed output
 
-After validating the prepared plugins and skills, the publisher prepares a
+After validating the prepared plugins, the publisher prepares a
 disposable complete publication tree from the exact source release. It compares
 the files Git will distribute against both publication `HEAD` and its current
 immutable published tag **before** staging the destination, committing, pushing,
@@ -120,16 +118,28 @@ downgrades are failures, not a no-change outcome.
 
 Neither `release.yml` nor `publish-plugins.yml` updates Awesome Copilot
 listings. A listing problem can therefore never change the release or plugin
-publication result. When `handoff` is true, the step summary names the
-`published_tag` to use; a maintainer then runs `update-awesome-copilot.lock.yml`
-manually (preview first). See [Awesome Copilot setup](awesome-copilot-update-setup.md).
+publication result. When `handoff` is true, the step summary names the actual
+`published_tag` and `published_commit` in `sbroenne/mcp-server-excel-plugins`.
+
+1. Inspect that immutable output commit and the changed plugin directories.
+2. Edit the corresponding plugin listings in `github/awesome-copilot` manually.
+   Keep their source paths and pin them to the actual output commit, not a
+   source-repository commit or an unpublished product tag.
+3. Review the listing diff and open a normal upstream pull request. Check for an
+   existing listing PR before creating another.
+
+The automatic listing updater has been removed. Maintainers may separately
+retire its unused credential and configuration; this source change does not
+modify repository secrets, variables or permissions.
 
 ## Manual repair
 
-Current skill and plugin build commands forward to the internal SDK-native
-preparation tool. `EXCELMCP_BUILD_ROOT` can locate current tooling while an
-explicit source checkout remains the package input; it must not replace the
-requested tagged content. Preparation and publication remain separate.
+Current plugin build commands run directly in PowerShell, with no
+C# packaging bootstrap. They use the source checkout containing the invoked
+script. Exact-release repair still consumes the verified prepared release
+payload or the explicitly requested tagged source, not current untagged content.
+Preparation and publication remain separate. PR/release jobs validate launcher-only packages; historical release repair still
+validates downloaded or recovered legacy skills.
 
 With publication authorization, rerun an existing release:
 
@@ -138,14 +148,16 @@ gh workflow run publish-plugins.yml -f release_tag=v1.2.3
 ```
 
 The workflow downloads that release's `excel-plugins-v1.2.3.zip` and verifies its
-exact `SHA256SUMS` entry before extracting it. For older
-releases without the prepared payload, it builds the exact tagged source using
-that source's generator. Missing or unsupported legacy inputs fail; there is no
-fallback to current source.
+exact `SHA256SUMS` entry before extracting it. When that payload is absent, it
+builds the exact tagged source. If that source has `Build-AgentSkills.ps1`, the
+workflow uses its `GenerateOnly` or legacy `PopulateReferences` interface before
+building the plugins. Source tags without that script build the plugins directly.
+Build and generator failures stop the repair; there is no fallback to current source.
 
 The workflow serializes publication, blocks downgrades and mismatched tags,
-validates plugin identities and wrapper-only contents, and validates both skills
-with the pinned official Agent Skills validator. Automatic duplicates are
+validates plugin identities and wrapper-only contents, and validates every bundled skill,
+current or historical, with the pinned official Agent Skills validator.
+Current payloads contain only the CLI quick-start skill. Automatic duplicates are
 skipped. Manual repair compares generated output before committing; identical
 output does not create an empty commit. The explicit manual path uses raw output
 differences too, so it can restore missing/mismatched known version stamps and
@@ -157,7 +169,7 @@ An existing immutable tag is never rewritten. A repair can update publication
 `main`, but `published_commit` still describes the old immutable tag. Repairs of
 existing tags do not automatically hand off a different `main` commit as that
 tag. Repairing publication and catching up a listing are distinct tasks:
-the updater accepts an **existing published tag**, not every product tag.
+manual listing updates must use an **existing published tag**, not every product tag.
 The next automatic release also compares its candidate with that retained tag,
 not only repaired `main`. If a content-changing repair is already present on
 `main`, a later otherwise-version-only release creates a new immutable plugin
@@ -167,18 +179,68 @@ Restoring `main` to content already distributed by the retained tag does not
 trigger a plugin listing update. Invalid immutable baseline content fails
 visibly rather than allowing a false no-change result.
 
+### v2.5.0 checkout failure
+
+Release run `39304106786`, plugin job `118243153092`, checked out source commit
+`655d82dc2f43b492de9e32bb6ffca3af28a97860` for `v2.5.0`. The logged
+`d4fa6e9fce2acbb66c67b411ce21370f73ccb8b5` was the output repository's existing
+commit, not the source release commit. Publication stopped at the source
+checkout guard, before changing the output repository.
+
+The old error combined an unexpected source commit and uncommitted source
+changes without reporting either value. The job log therefore does not establish
+what caused the rejection. Fresh local checkouts of this exact release passed
+the guard, including with the job's Git `2.56.0.windows.2`. Do not assume a
+credentials or line-ending problem, reset the source, or disable the guard.
+The guard now reports an unexpected checkout commit separately from Git's
+changed-path list, without printing file contents or credentials.
+
+An authorized manual repair on unchanged `main`, run `39310269423`, repeated
+the original rejection. A subsequent authorized exact-release repair using the
+diagnostic branch, run `39310607520`, succeeded with the split checks unchanged
+in strictness. It published output commit
+`974bd11c9c3d87263cc5887078bbcbf94ab05f09` and immutable tag `v2.5.0`, with
+both marketplace plugin versions set to `2.5.0`. The reason the original
+combined expression rejected the hosted checkout remains unproven; no
+source-changing cause was established.
+
+The v2.5.0 plugin repair is complete. Do not repeat it or the other release
+jobs just to test these diagnostics. If a future repair is necessary, obtain
+separate publication authorization and use the plugin-only workflow with an
+existing release tag. For example, the exact-v2.5.0 command is:
+
+```powershell
+gh workflow run publish-plugins.yml --ref main -f release_tag=v2.5.0
+```
+
+This starts a new manual run, not a rerun of the original release jobs. After
+the diagnostic change is merged, it uses the updated publication guard from
+`main`, resolves the existing `v2.5.0` source tag, and
+downloads only that release's `excel-plugins-v2.5.0.zip` and `SHA256SUMS`.
+The recorded payload checksum is
+`7efd2a67892e5467adfa20e2f33f6a06674be3136e183eaf557d7c32b7a09bb6`;
+the workflow must still verify the downloaded checksum entry itself.
+It does not republish GitHub release assets, npm, NuGet, VS Code or the MCP
+registry, and does not rewrite existing tags. No new product release is needed
+for this plugin repair.
+
+Inspect the new job's source commit and result. If it rejects the checkout,
+retain the reported commit/changed paths and stop: fix the identified cause in
+the source repository before another authorized attempt. If it succeeds, verify
+the reported output tag/commit and plugin contents in the output repository.
+An Awesome Copilot listing update remains a separate, explicitly authorized
+operation.
+
 ## Maintenance and updates
 
 Unsynchronized hand edits in the published repository are prohibited and may be
 overwritten. For every change:
 
-1. Edit canonical inputs under `.github/plugins/`, the actual `skills/<name>`
-   directories, `docs/reference/report-formatting.md`, or their owning
-   build/workflow files. General reference docs are not packaged into plugins.
-2. Build Release and generate complete skills using
-   `scripts\Build-AgentSkills.ps1 -GenerateOnly`.
-3. Build versioned plugins using `scripts\Build-Plugins.ps1 -Version <version>`.
-   Use `-SkillsDirectory` to consume an explicit prepared skills directory.
+1. Edit canonical inputs under `.github/plugins/` or their owning build/workflow
+   files. Reference documentation is not packaged into plugins.
+2. Build Release when runtime or metadata changes require it.
+3. Build versioned launcher-only plugins using
+   `scripts\Build-Plugins.ps1 -Version <version>`.
 4. Run `scripts\Sync-PublishedPluginRepo.ps1` against a disposable local output
    directory and run its generated `tests\Test-Plugins.ps1`. Inspect the complete
    publication tree, including `.github/plugin/marketplace.json` and
@@ -194,8 +256,8 @@ must be available to identify previously owned overlay paths.
 Merging a source PR does not publish plugins. A release or authorized manual
 repair must run the publication path.
 
-Skill validation shares the deterministic layout rules used by the publication
-guard. It accepts the CLI discovery-plus-formatting pair, formatting-only
+Historical skill validation shares the deterministic layout rules used by the publication
+guard. Current packages contain only the reference-free `excel-cli` quick-start skill in the CLI plugin; legacy repair accepts the CLI discovery-plus-formatting pair, formatting-only
 packages, and immutable legacy packages with their general skill and references.
 Both CLI skills must carry the exact release version. Mixed old reference
 collections with the new discovery skill, unknown skill directories, and mixed
@@ -207,7 +269,6 @@ From the source repository root:
 
 ```powershell
 dotnet build Sbroenne.ExcelMcp.sln -c Release
-.\scripts\Build-AgentSkills.ps1 -GenerateOnly
 .\scripts\Build-Plugins.ps1 -Version 1.2.3 -OutputDir artifacts\plugin-check
 New-Item -ItemType Directory artifacts\publication-check
 .\scripts\Sync-PublishedPluginRepo.ps1 -PublishedRepoDir artifacts\publication-check -BuiltPluginsDir artifacts\plugin-check -Version 1.2.3
@@ -223,7 +284,6 @@ These commands create local output only. Do not dispatch a real release as a tes
 - **Tag/commit/version mismatch:** use the intended existing release, not its
   original pre-metadata workflow commit.
 - **Downgrade blocked:** an older release cannot overwrite newer publication.
-- **Missing skill input:** build Release, then explicitly generate skills.
 - **No commit:** the destination already matches the prepared output.
 - **Publication skipped:** only validated release bookkeeping changed; use the
   reported retained tag for an independent marketplace catch-up, not the newer

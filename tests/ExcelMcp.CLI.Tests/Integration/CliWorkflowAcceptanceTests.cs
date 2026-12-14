@@ -24,51 +24,56 @@ public sealed class CliWorkflowAcceptanceTests(ITestOutputHelper output) : IAsyn
     public async Task InitializeAsync()
     {
         var created = await SendAsync("session", "create", _workbook);
-        _session = created.GetProperty("sessionId").GetString();
+        _session = created.GetProperty("data").GetProperty("sessionId").GetString();
         Assert.False(string.IsNullOrWhiteSpace(_session));
         Assert.True(File.Exists(_workbook));
-    }
-
-    [Fact]
-    public async Task DocumentInspector_ReportsAndRemovesOnlyHiddenWorksheet()
-    {
-        await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "Data");
-        await WriteAsync("424242");
-        await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "InspectorHidden");
-        await SendAsync("range", "set-values", "--session", Session, "--sheet-name", "InspectorHidden",
-            "--range-address", "A1", "--values", "[[123]]");
-        await SendAsync("worksheetstyle", "hide", "--session", Session, "--sheet-name", "InspectorHidden");
-        var inspection = await SendAsync("workbook", "inspect-document", "--session", Session);
-        var selected = Assert.Single(inspection.GetProperty("inspectors").EnumerateArray(),
-            item => item.GetProperty("statusCode").GetInt32() == 1);
-        var before = await SendAsync("sheet", "list", "--session", Session);
-        Assert.Contains(before.GetProperty("worksheets").EnumerateArray(),
-            sheet => sheet.GetProperty("name").GetString() == "InspectorHidden");
-        var fixedResult = await SendAsync("workbook", "fix-document-inspector", "--session", Session,
-            "--inspector-index", selected.GetProperty("index").GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--inspector-name", selected.GetProperty("name").GetString()!);
-        Assert.Equal(0, fixedResult.GetProperty("fix").GetProperty("statusCode").GetInt32());
-        Assert.Equal(0, fixedResult.GetProperty("inspection").GetProperty("statusCode").GetInt32());
-        var after = await SendAsync("sheet", "list", "--session", Session);
-        Assert.DoesNotContain(after.GetProperty("worksheets").EnumerateArray(),
-            sheet => sheet.GetProperty("name").GetString() == "InspectorHidden");
-        Assert.Equal(424242, (await ReadAsync()).GetProperty("values")[0][0].GetInt32());
-        Assert.False((await SendAsync("workbook", "get-info", "--session", Session)).GetProperty("saved").GetBoolean());
     }
 
     [Fact]
     public async Task Lifecycle_SaveAndReopen_PreservesValue()
     {
         await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "Data");
-        await WriteAsync("424242");
-        await SendAsync("session", "close", "--session", Session, "--save");
+        await SendAsync("range", "set-values", "--session", Session, "--sheet-name", "Data",
+            "--range-address", "A1:D1", "--values", "[[424242,false,0,null]]");
+        await SendAsync("range", "set-formulas", "--session", Session, "--sheet-name", "Data",
+            "--range-address", "A2", "--formulas", """[["=1/0"]]""");
+        var read = await SendAsync("range", "get-values", "--session", Session, "--sheet-name", "Data",
+            "--range-address", "A1:D2");
+        var data = read.GetProperty("data");
+        Assert.Equal(2, data.GetProperty("rowCount").GetInt32());
+        Assert.Equal(4, data.GetProperty("columnCount").GetInt32());
+        var values = data.GetProperty("values");
+        Assert.Equal(2, values.GetArrayLength());
+        Assert.Equal(4, values[0].GetArrayLength());
+        Assert.Equal(4, values[1].GetArrayLength());
+        Assert.Equal(424242, values[0][0].GetInt32());
+        Assert.False(values[0][1].GetBoolean());
+        Assert.Equal(0, values[0][2].GetInt32());
+        Assert.Equal(JsonValueKind.Null, values[0][3].ValueKind);
+        Assert.Equal("#DIV/0!", values[1][0].GetString());
+        Assert.Single(data.GetProperty("cellErrors").EnumerateArray());
+        var closed = await SendAsync("session", "close", "--session", Session, "--save");
+        var timings = closed.GetProperty("data").GetProperty("closeTimingsMs");
+        Assert.Equal(11, timings.EnumerateObject().Count());
+        Assert.True(timings.GetProperty("session-close").GetDouble() > 0);
+        Assert.True(timings.GetProperty("save").GetDouble() > 0);
+        Assert.True(timings.GetProperty("workbook-close").GetDouble() > 0);
+        Assert.True(timings.GetProperty("worker-completion").GetDouble() >= 0);
+        Assert.All(timings.EnumerateObject(), timing => Assert.True(timing.Value.GetDouble() >= 0));
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(timings.GetRawText()) < 1024);
         _session = null;
         var reopened = await SendAsync("session", "open", _workbook);
-        _session = reopened.GetProperty("sessionId").GetString();
+        _session = reopened.GetProperty("data").GetProperty("sessionId").GetString();
         Assert.False(string.IsNullOrWhiteSpace(_session));
-        Assert.Equal(424242, (await ReadAsync()).GetProperty("values")[0][0].GetInt32());
+        Assert.Equal(424242, (await ReadAsync()).GetProperty("data").GetProperty("values")[0][0].GetInt32());
+        var persisted = await SendAsync("range", "get-values", "--session", Session, "--sheet-name", "Data",
+            "--range-address", "A1:D2");
+        Assert.True(JsonElement.DeepEquals(values, persisted.GetProperty("data").GetProperty("values")));
+        var formulas = await SendAsync("range", "get-formulas", "--session", Session, "--sheet-name", "Data",
+            "--range-address", "A2");
+        Assert.Equal("=1/0", formulas.GetProperty("data").GetProperty("formulas")[0][0].GetString());
         var sheets = await SendAsync("sheet", "list", "--session", Session);
-        Assert.Contains("Data", sheets.GetProperty("worksheets").GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("Data", sheets.GetProperty("data").GetProperty("worksheets").GetRawText(), StringComparison.Ordinal);
         Assert.True(new FileInfo(_workbook).Length > 0);
     }
 
@@ -120,7 +125,9 @@ public sealed class CliWorkflowAcceptanceTests(ITestOutputHelper output) : IAsyn
             process.StandardInput.Close();
             await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
             Assert.Equal(0, process.ExitCode);
-            Assert.Equal(string.Empty, await error);
+            var progress = await error;
+            Assert.Contains("Batch stream 1: range.get-values completed.", progress, StringComparison.Ordinal);
+            Assert.Contains("Batch stream 2: range.set-values completed.", progress, StringComparison.Ordinal);
         }
         finally
         {
@@ -140,17 +147,17 @@ public sealed class CliWorkflowAcceptanceTests(ITestOutputHelper output) : IAsyn
         }
 
         var listed = await SendAsync("session", "list");
-        Assert.Contains(listed.GetProperty("sessions").EnumerateArray(),
+        Assert.Contains(listed.GetProperty("data").GetProperty("sessions").EnumerateArray(),
             session => session.GetProperty("sessionId").GetString() == Session);
         await SendAsync("session", "close", "--session", Session, "--save");
         _session = null;
         var reopened = await SendAsync("session", "open", _workbook);
-        _session = reopened.GetProperty("sessionId").GetString();
+        _session = reopened.GetProperty("data").GetProperty("sessionId").GetString();
         Assert.False(string.IsNullOrWhiteSpace(_session));
         var values = await SendAsync("range", "get-values", "--session", Session,
             "--sheet-name", "Data", "--range-address", "A1:B1");
-        Assert.Equal(17, values.GetProperty("values")[0][0].GetInt32());
-        Assert.Equal(777, values.GetProperty("values")[0][1].GetInt32());
+        Assert.Equal(17, values.GetProperty("data").GetProperty("values")[0][0].GetInt32());
+        Assert.Equal(777, values.GetProperty("data").GetProperty("values")[0][1].GetInt32());
 
         async Task<JsonElement> SendEntryAsync(object command, int index)
         {
@@ -162,77 +169,8 @@ public sealed class CliWorkflowAcceptanceTests(ITestOutputHelper output) : IAsyn
             Assert.Equal(index, result.RootElement.GetProperty("index").GetInt32());
             Assert.True(result.RootElement.GetProperty("success").GetBoolean(), line);
             Assert.False(process.HasExited);
-            return result.RootElement.GetProperty("result").Clone();
+            return result.RootElement.GetProperty("data").Clone();
         }
-    }
-
-    [Fact]
-    public async Task Editing_ProtectsOccupiedCellsAndDeletesOnlyDisposableSheet()
-    {
-        await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "Data");
-        await WriteAsync("424242");
-        var (result, json) = await CliProcessHelper.RunJsonAsync(
-            ["range", "set-values", "--session", Session, "--sheet-name", "Data", "--range-address", "A1", "--values", "[[1]]"],
-            environmentVariables: _environment);
-        using (json)
-        {
-            Assert.Equal(1, result.ExitCode);
-            Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-            Assert.Equal("Conflict", json.RootElement.GetProperty("errorCategory").GetString());
-            Assert.Contains("$A$1", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
-        }
-        Assert.Equal(424242, (await ReadAsync()).GetProperty("values")[0][0].GetInt32());
-        await SendAsync("range", "set-values", "--session", Session, "--sheet-name", "Data",
-            "--range-address", "A1", "--values", "[[123456]]", "--overwrite-policy", "allow");
-        Assert.Equal(123456, (await ReadAsync()).GetProperty("values")[0][0].GetInt32());
-        await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "Disposable");
-        await SendAsync("sheet", "delete", "--session", Session, "--sheet-name", "Disposable");
-        var sheets = (await SendAsync("sheet", "list", "--session", Session)).GetProperty("worksheets").GetRawText();
-        Assert.Contains("Data", sheets, StringComparison.Ordinal);
-        Assert.DoesNotContain("Disposable", sheets, StringComparison.Ordinal);
-        Assert.Equal(123456, (await ReadAsync()).GetProperty("values")[0][0].GetInt32());
-    }
-
-    [Fact]
-    public async Task Formatting_TypedAndRepeatedArgumentsRoundTrip()
-    {
-        await SendAsync("sheet", "create", "--session", Session, "--sheet-name", "Data");
-        var gapBefore = await SendAsync("rangeformat", "get-format", "--session", Session,
-            "--sheet-name", "Data", "--range-address", "B1:B2");
-        await SendAsync("rangeformat", "format", "--session", Session, "--sheet-name", "Data",
-            "--range-addresses", "A1:A2", "--range-addresses", "C1:C2",
-            "--format-options", """{"bold":true,"fillColor":"#FFFF00","numberFormat":"0.00"}""");
-        foreach (var address in new[] { "A1:A2", "C1:C2" })
-        {
-            var formats = await SendAsync("rangeformat", "get-format", "--session", Session,
-                "--sheet-name", "Data", "--range-address", address);
-            Assert.Equal(2, formats.GetProperty("cellCount").GetInt64());
-            var cells = formats.GetProperty("cells");
-            Assert.Equal(2, cells.GetArrayLength());
-            foreach (var cell in cells.EnumerateArray())
-            {
-                var stored = cell.GetProperty("stored");
-                Assert.Equal("0.00", stored.GetProperty("numberFormat").GetString());
-                Assert.True(stored.GetProperty("font").GetProperty("bold").GetBoolean());
-                Assert.Equal("#FFFF00", stored.GetProperty("fill").GetProperty("color")
-                    .GetProperty("rgb").GetString());
-            }
-        }
-        var gapAfter = await SendAsync("rangeformat", "get-format", "--session", Session,
-            "--sheet-name", "Data", "--range-address", "B1:B2");
-        Assert.Equal(gapBefore.GetProperty("cells").GetRawText(),
-            gapAfter.GetProperty("cells").GetRawText());
-        await SendAsync("conditionalformat", "add-rule", "--session", Session, "--sheet-name", "Data",
-            "--range-address", "B1:B10", "--rule-type", "top10", "--rank", "7", "--top10-percent", "true",
-            "--font-bold", "true", "--font-italic", "false");
-        var rules = await SendAsync("conditionalformat", "list-rules", "--session", Session,
-            "--sheet-name", "Data", "--range-address", "B1:B10");
-        var rule = Assert.Single(rules.GetProperty("rules").EnumerateArray());
-        Assert.Equal(7, rule.GetProperty("top10").GetProperty("rank").GetInt32());
-        Assert.True(rule.GetProperty("top10").GetProperty("percent").GetBoolean());
-        Assert.True(rule.GetProperty("fontBold").GetBoolean());
-        Assert.False(rule.GetProperty("fontItalic").GetBoolean());
-        Assert.Equal("$B$1:$B$10", rule.GetProperty("appliesTo").GetString());
     }
 
     public async Task DisposeAsync()
@@ -262,10 +200,6 @@ public sealed class CliWorkflowAcceptanceTests(ITestOutputHelper output) : IAsyn
     }
 
     private string Session => _session ?? throw new InvalidOperationException("No CLI acceptance session.");
-
-    private Task<JsonElement> WriteAsync(string value) =>
-        SendAsync("range", "set-values", "--session", Session, "--sheet-name", "Data",
-            "--range-address", "A1", "--values", $"[[{value}]]");
 
     private Task<JsonElement> ReadAsync() =>
         SendAsync("range", "get-values", "--session", Session, "--sheet-name", "Data", "--range-address", "A1");

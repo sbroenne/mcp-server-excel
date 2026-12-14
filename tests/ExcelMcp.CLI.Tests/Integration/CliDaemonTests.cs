@@ -4,6 +4,8 @@ using System.Text.Json;
 using Sbroenne.ExcelMcp.CLI.Infrastructure;
 using Sbroenne.ExcelMcp.CLI.Tests.Helpers;
 using Sbroenne.ExcelMcp.Service;
+using Sbroenne.ExcelMcp.Service.Workers;
+using StreamJsonRpc;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -51,9 +53,9 @@ public sealed class CliDaemonTests(ITestOutputHelper output) : CliDaemonTestBase
         _output.WriteLine($"Status response: {statusResult.Stdout}");
 
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean());
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
 
-        var processId = statusJson.RootElement.GetProperty("processId").GetInt32();
+        var processId = statusJson.RootElement.GetProperty("data").GetProperty("processId").GetInt32();
         _daemonProcess = Process.GetProcessById(processId);
     }
 
@@ -70,11 +72,12 @@ public sealed class CliDaemonTests(ITestOutputHelper output) : CliDaemonTestBase
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
 
-        var error = json.RootElement.GetProperty("errorMessage").GetString();
+        var error = json.RootElement.GetProperty("error").GetProperty("message").GetString();
         Assert.NotNull(error);
         Assert.Contains("not responding", error, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("service stop", error, StringComparison.OrdinalIgnoreCase);
-        Assert.False(json.RootElement.TryGetProperty("error", out _));
+        Assert.Contains("workbooks remain owned", error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("service stop", error, StringComparison.OrdinalIgnoreCase);
+        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
     }
 
     [Fact]
@@ -93,10 +96,11 @@ public sealed class CliDaemonTests(ITestOutputHelper output) : CliDaemonTestBase
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
 
-        var error = json.RootElement.GetProperty("errorMessage").GetString();
+        var error = json.RootElement.GetProperty("error").GetProperty("message").GetString();
         Assert.NotNull(error);
         Assert.Contains("not responding", error, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("service stop", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("workbooks remain owned", error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("service stop", error, StringComparison.OrdinalIgnoreCase);
     }
 
 }
@@ -136,7 +140,7 @@ public sealed class CliDaemonStartupTests(ITestOutputHelper output) : CliDaemonT
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Contains("ready", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ready", json.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(37));
     }
 
@@ -160,7 +164,7 @@ public sealed class CliDaemonStartupTests(ITestOutputHelper output) : CliDaemonT
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Contains("ready", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ready", json.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(36));
         Assert.False(DaemonAutoStart.IsDaemonMutexHeld(_testPipeName));
         Assert.False(DaemonAutoStart.IsDaemonStartupInProgress(_testPipeName));
@@ -193,9 +197,9 @@ public sealed class CliDaemonStartTests(ITestOutputHelper output) : CliDaemonTes
 
         var (statusResult, statusJson) = await CliProcessHelper.RunJsonAsync("service status", environmentVariables: TestEnv);
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean());
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
 
-        var processId = statusJson.RootElement.GetProperty("processId").GetInt32();
+        var processId = statusJson.RootElement.GetProperty("data").GetProperty("processId").GetInt32();
         _daemonProcess = Process.GetProcessById(processId);
     }
 
@@ -214,9 +218,9 @@ public sealed class CliDaemonStartTests(ITestOutputHelper output) : CliDaemonTes
 
         var (statusResult, statusJson) = await CliProcessHelper.RunJsonAsync("service status", environmentVariables: TestEnv);
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean());
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
 
-        var processId = statusJson.RootElement.GetProperty("processId").GetInt32();
+        var processId = statusJson.RootElement.GetProperty("data").GetProperty("processId").GetInt32();
         _daemonProcess = Process.GetProcessById(processId);
     }
 
@@ -239,9 +243,9 @@ public sealed class CliDaemonStartTests(ITestOutputHelper output) : CliDaemonTes
 
         var (statusResult, statusJson) = await CliProcessHelper.RunJsonAsync("service status", environmentVariables: TestEnv);
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean());
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
 
-        var processId = statusJson.RootElement.GetProperty("processId").GetInt32();
+        var processId = statusJson.RootElement.GetProperty("data").GetProperty("processId").GetInt32();
         _daemonProcess = Process.GetProcessById(processId);
     }
 
@@ -255,35 +259,177 @@ public sealed class CliDaemonStartTests(ITestOutputHelper output) : CliDaemonTes
 [Trait("Speed", "Medium")]
 public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDaemonTestBase(output)
 {
+    [Theory]
+    [InlineData("service status")]
+    [InlineData("session list")]
+    public async Task Observation_ResponsiveServiceWithoutMutex_RetainsResponseDeadline(string command)
+    {
+        using var server = ServiceSecurity.CreateSecureServer(ServiceClient.GetControlPipeName(_testPipeName));
+        Assert.True(DaemonConnectionPolicy.Observe(_testPipeName).IsStopped);
+        var commandTask = CliProcessHelper.RunAsync(
+            command,
+            timeoutMs: 15000,
+            environmentVariables: TestEnv);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await server.WaitForConnectionAsync(cancellation.Token);
+        var target = new DelayedObservationRpcTarget();
+        using var rpc = JsonRpc.Attach(server, target);
+        var result = await commandTask;
+
+        using var json = JsonDocument.Parse(result.Stdout);
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(json.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("running", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.Equal(command.Replace(' ', '.'), target.Command);
+        if (command == "service status")
+        {
+            Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+            Assert.Equal(42, json.RootElement.GetProperty("data").GetProperty("processId").GetInt32());
+            Assert.Equal(1, json.RootElement.GetProperty("data").GetProperty("sessionCount").GetInt32());
+        }
+        else
+        {
+            Assert.Equal(1, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+            var session = Assert.Single(json.RootElement.GetProperty("data").GetProperty("sessions").EnumerateArray());
+            Assert.Equal("test-session", session.GetProperty("sessionId").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("service.status")]
+    [InlineData("session.list")]
+    public async Task Observation_StartupMarkerAppearsDuringStoppedProbe_WaitsForService(string command)
+    {
+        Assert.True(DaemonConnectionPolicy.Observe(_testPipeName).IsStopped);
+        var requestTask = DaemonConnectionPolicy.SendObservedControlRequestAsync(
+            _testPipeName,
+            new ServiceRequest { Command = command },
+            CancellationToken.None);
+        await using var marker = await HeldMutex.AcquireAsync(
+            GetDaemonStartingMarkerName(_testPipeName));
+        using var service = CreateController();
+        Task? serviceTask = null;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300));
+            Assert.False(requestTask.IsCompleted, "Newly observed startup must retain the control deadline.");
+            serviceTask = Task.Run(() => service.RunAsync(_testPipeName));
+            var response = await requestTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(response.Success, response.ErrorMessage);
+            Assert.Null(response.ErrorMessage);
+            Assert.NotNull(response.Result);
+            using var json = JsonDocument.Parse(response.Result);
+            if (command == "service.status")
+            {
+                Assert.True(json.RootElement.GetProperty("running").GetBoolean());
+                Assert.Equal(Environment.ProcessId, json.RootElement.GetProperty("processId").GetInt32());
+            }
+            else
+            {
+                Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
+                Assert.Empty(json.RootElement.GetProperty("sessions").EnumerateArray());
+            }
+        }
+        finally
+        {
+            await service.RequestShutdownAsync();
+            if (serviceTask != null)
+            {
+                await serviceTask.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            await requestTask.WaitAsync(TimeSpan.FromSeconds(12));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Observation_StoppedProbe_PreservesCallerCancellation(bool alreadyCancelled)
+    {
+        using var cancellation = new CancellationTokenSource();
+        if (alreadyCancelled)
+        {
+            cancellation.Cancel();
+        }
+
+        var requestTask = DaemonConnectionPolicy.SendObservedControlRequestAsync(
+            _testPipeName,
+            new ServiceRequest { Command = "service.status" },
+            cancellation.Token);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => requestTask);
+    }
+
+    private sealed class DelayedObservationRpcTarget
+    {
+        internal string? Command { get; private set; }
+
+        public async Task<ServiceResponse> ProcessCommandAsync(ServiceRequest request)
+        {
+            Command = request.Command;
+            await Task.Delay(TimeSpan.FromMilliseconds(300));
+            return new ServiceResponse
+            {
+                Success = true,
+                Command = request.Command,
+                Result = request.Command == "service.status"
+                    ? ServiceProtocol.Serialize(new ServiceStatus
+                    {
+                        Running = true,
+                        ProcessId = 42,
+                        SessionCount = 1,
+                        StartTime = DateTime.UtcNow - TimeSpan.FromSeconds(5)
+                    })
+                    : """{"success":true,"sessions":[{"sessionId":"test-session"}],"count":1}"""
+            };
+        }
+    }
+
     [Fact]
     public async Task ServiceStatus_WhenDaemonIsNotRunning_ReportsStoppedState()
     {
-        var result = await CliProcessHelper.RunAsync("service status", timeoutMs: 10000, environmentVariables: TestEnv);
+        var environment = TestEnv;
+        environment["EXCELMCP_TELEMETRY_MODE"] = "off";
+        var stopwatch = Stopwatch.StartNew();
+        var result = await CliProcessHelper.RunAsync("service status", timeoutMs: 10000, environmentVariables: environment);
+        stopwatch.Stop();
         _output.WriteLine($"Status response: {result.Stdout}");
         _output.WriteLine($"Status stderr: {result.Stderr}");
 
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("stopped", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.False(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
+        Assert.Equal("stopped", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.False(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("processId").GetInt32());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("sessionCount").GetInt32());
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("startTime", out _));
+        Assert.Equal("0.00:00:00", json.RootElement.GetProperty("data").GetProperty("uptime").GetString());
+        Assert.False(json.RootElement.TryGetProperty("error", out _));
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1.5));
     }
 
     [Fact]
     public async Task SessionList_WhenDaemonIsNotRunning_ReturnsConfirmedEmptyList()
     {
-        var result = await CliProcessHelper.RunAsync("session list", timeoutMs: 10000, environmentVariables: TestEnv);
+        var environment = TestEnv;
+        environment["EXCELMCP_TELEMETRY_MODE"] = "off";
+        var stopwatch = Stopwatch.StartNew();
+        var result = await CliProcessHelper.RunAsync("session list", timeoutMs: 10000, environmentVariables: environment);
+        stopwatch.Stop();
         _output.WriteLine($"Session list response: {result.Stdout}");
         _output.WriteLine($"Session list stderr: {result.Stderr}");
 
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("stopped", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
-        Assert.Empty(json.RootElement.GetProperty("sessions").EnumerateArray());
-        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
+        Assert.Equal("stopped", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+        Assert.Empty(json.RootElement.GetProperty("data").GetProperty("sessions").EnumerateArray());
+        Assert.False(json.RootElement.TryGetProperty("error", out _));
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1.5));
     }
 
     [Fact]
@@ -301,10 +447,10 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("starting", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.False(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.False(json.RootElement.TryGetProperty("processId", out _));
-        Assert.Contains("timed out", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("starting", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.False(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("processId", out _));
+        Assert.Contains("timed out", json.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -322,10 +468,10 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("starting", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.False(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.False(json.RootElement.TryGetProperty("sessions", out _));
-        Assert.Contains("timed out", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("starting", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.False(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("sessions", out _));
+        Assert.Contains("timed out", json.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -338,8 +484,8 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("running", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.True(json.RootElement.GetProperty("running").GetBoolean());
+        Assert.Equal("running", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
     }
 
     [Fact]
@@ -352,10 +498,10 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("running", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
-        Assert.Empty(json.RootElement.GetProperty("sessions").EnumerateArray());
-        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
+        Assert.Equal("running", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+        Assert.Empty(json.RootElement.GetProperty("data").GetProperty("sessions").EnumerateArray());
+        Assert.False(json.RootElement.TryGetProperty("error", out _));
     }
 
     [Fact]
@@ -372,10 +518,10 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("unresponsive", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.True(json.RootElement.GetProperty("running").GetBoolean());
+        Assert.Equal("unresponsive", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
 
-        var error = json.RootElement.GetProperty("errorMessage").GetString();
+        var error = json.RootElement.GetProperty("error").GetProperty("message").GetString();
         Assert.NotNull(error);
         Assert.Contains("timed out", error, StringComparison.OrdinalIgnoreCase);
     }
@@ -405,9 +551,9 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("unresponsive", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.True(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.Contains("timed out", json.RootElement.GetProperty("errorMessage").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("unresponsive", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.Contains("timed out", json.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(14));
     }
 
@@ -425,11 +571,11 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
         using var json = JsonDocument.Parse(result.Stdout);
         Assert.Equal(1, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("unresponsive", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.True(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.False(json.RootElement.TryGetProperty("sessions", out _));
+        Assert.Equal("unresponsive", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("sessions", out _));
 
-        var error = json.RootElement.GetProperty("errorMessage").GetString();
+        var error = json.RootElement.GetProperty("error").GetProperty("message").GetString();
         Assert.NotNull(error);
         Assert.Contains("timed out", error, StringComparison.OrdinalIgnoreCase);
     }
@@ -457,10 +603,10 @@ public sealed class CliDaemonObservationTests(ITestOutputHelper output) : CliDae
             using var json = JsonDocument.Parse(result.Stdout);
             Assert.Equal(0, result.ExitCode);
             Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-            Assert.Equal("stopped", json.RootElement.GetProperty("daemonState").GetString());
-            Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
-            Assert.Empty(json.RootElement.GetProperty("sessions").EnumerateArray());
-            Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
+            Assert.Equal("stopped", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+            Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+            Assert.Empty(json.RootElement.GetProperty("data").GetProperty("sessions").EnumerateArray());
+            Assert.False(json.RootElement.TryGetProperty("error", out _));
             Assert.False(json.RootElement.TryGetProperty("isError", out _));
         }
         finally
@@ -498,8 +644,8 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.True(json.RootElement.GetProperty("running").GetBoolean());
-        Assert.True(json.RootElement.GetProperty("processId").GetInt32() > 0);
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("running").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("data").GetProperty("processId").GetInt32() > 0);
     }
 
     [Fact]
@@ -512,7 +658,7 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
         _output.WriteLine($"Status response: {result.Stdout}");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(0, json.RootElement.GetProperty("sessionCount").GetInt32());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("sessionCount").GetInt32());
     }
 
     [Fact]
@@ -526,10 +672,10 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("running", json.RootElement.GetProperty("daemonState").GetString());
-        Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
-        Assert.Empty(json.RootElement.GetProperty("sessions").EnumerateArray());
-        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
+        Assert.Equal("running", json.RootElement.GetProperty("data").GetProperty("daemonState").GetString());
+        Assert.Equal(0, json.RootElement.GetProperty("data").GetProperty("count").GetInt32());
+        Assert.Empty(json.RootElement.GetProperty("data").GetProperty("sessions").EnumerateArray());
+        Assert.False(json.RootElement.TryGetProperty("error", out _));
     }
 
     [Fact]
@@ -543,7 +689,7 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("pong", json.RootElement.GetProperty("message").GetString());
+        Assert.Equal("pong", json.RootElement.GetProperty("data").GetProperty("message").GetString());
     }
 
     [Fact]
@@ -563,31 +709,41 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
     }
 
     [Fact]
-    public async Task ServiceStop_WhenDaemonIsUnresponsiveButTracked_ForceStopsTrackedProcess()
+    public async Task ServiceStop_WhenDaemonIsUnresponsiveButTracked_PreservesTrackedProcess()
     {
         var mutexName = DaemonAutoStart.GetDaemonMutexName(_testPipeName);
         using var sleeper = StartMutexHoldingProcess(mutexName);
-        var ready = await sleeper.StandardOutput.ReadLineAsync()
-            .WaitAsync(TimeSpan.FromSeconds(30));
-        Assert.Equal("ready", ready);
+        try
+        {
+            var ready = await sleeper.StandardOutput.ReadLineAsync()
+                .WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal("ready", ready);
 
-        DaemonProcessTracker.RegisterProcess(
-            _testPipeName,
-            sleeper.Id,
-            sleeper.StartTime.ToUniversalTime().ToFileTimeUtc());
+            DaemonProcessTracker.RegisterProcess(
+                _testPipeName,
+                sleeper.Id,
+                sleeper.StartTime.ToUniversalTime().ToFileTimeUtc());
 
-        var result = await CliProcessHelper.RunAsync("service stop", timeoutMs: 15000, environmentVariables: TestEnv);
-        _output.WriteLine($"Forced stop response: {result.Stdout}");
-        _output.WriteLine($"Forced stop stderr: {result.Stderr}");
+            var result = await CliProcessHelper.RunAsync("service stop", timeoutMs: 15000, environmentVariables: TestEnv);
+            _output.WriteLine($"Unconfirmed stop response: {result.Stdout}");
+            _output.WriteLine($"Unconfirmed stop stderr: {result.Stderr}");
 
-        using var json = JsonDocument.Parse(result.Stdout);
-        Assert.Equal(0, result.ExitCode);
-        Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.True(json.RootElement.GetProperty("forced").GetBoolean());
-
-        var exited = sleeper.WaitForExit(5000);
-        Assert.True(exited, "Tracked daemon process should be force-stopped when shutdown RPC cannot get through");
-        Assert.False(File.Exists(DaemonProcessTracker.GetTrackingFilePath(_testPipeName)));
+            using var json = JsonDocument.Parse(result.Stdout);
+            Assert.Equal(1, result.ExitCode);
+            Assert.False(json.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal("Timeout", json.RootElement.GetProperty("error").GetProperty("category").GetString());
+            Assert.False(sleeper.HasExited);
+            Assert.True(File.Exists(DaemonProcessTracker.GetTrackingFilePath(_testPipeName)));
+        }
+        finally
+        {
+            if (!sleeper.HasExited)
+            {
+                sleeper.Kill();
+                await sleeper.WaitForExitAsync();
+            }
+            DaemonProcessTracker.Clear(_testPipeName);
+        }
     }
 
     [Fact]
@@ -623,7 +779,7 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
         // First daemon should still be alive and responsive
         var (statusResult, statusJson) = await CliProcessHelper.RunJsonAsync("service status", environmentVariables: TestEnv);
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean(),
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean(),
             "First daemon should still be running after second-instance exit");
     }
 
@@ -651,7 +807,7 @@ public sealed class CliDaemonLifecycleTests(ITestOutputHelper output) : CliDaemo
         _output.WriteLine($"Second daemon status: {statusResult.Stdout}");
 
         Assert.Equal(0, statusResult.ExitCode);
-        Assert.True(statusJson.RootElement.GetProperty("running").GetBoolean(),
+        Assert.True(statusJson.RootElement.GetProperty("data").GetProperty("running").GetBoolean(),
             "A new daemon should start successfully after the previous one released the mutex");
     }
 
@@ -729,7 +885,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "powershell",
+                FileName = "pwsh",
                 Arguments = $"-NoLogo -NoProfile -NonInteractive -Command \"$created = $false; $m = New-Object System.Threading.Mutex($true, '{mutexName}', [ref]$created); if (-not $created) {{ exit 99 }}; try {{ Write-Output 'ready'; Start-Sleep -Seconds 60 }} finally {{ $m.ReleaseMutex(); $m.Dispose() }}\"",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -769,7 +925,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
     private protected async Task<CliResult> RunWithDelayedServiceAsync(string command, TimeSpan startupDelay)
     {
         await using var heldMutex = await HeldMutex.AcquireAsync(DaemonAutoStart.GetDaemonMutexName(_testPipeName));
-        using var service = new ExcelMcpService();
+        using var service = CreateController();
         var commandTask = CliProcessHelper.RunAsync(
             command,
             timeoutMs: 15000,
@@ -783,7 +939,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
         }
         finally
         {
-            service.RequestShutdown();
+            await service.RequestShutdownAsync();
             await serviceTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
@@ -796,7 +952,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
             DaemonAutoStart.GetDaemonStartupLockName(_testPipeName));
         await using var startingMarker = await HeldMutex.AcquireAsync(
             GetDaemonStartingMarkerName(_testPipeName));
-        using var service = new ExcelMcpService();
+        using var service = CreateController();
         var commandTask = CliProcessHelper.RunAsync(
             "service start",
             timeoutMs: 25000,
@@ -810,7 +966,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
         }
         finally
         {
-            service.RequestShutdown();
+            await service.RequestShutdownAsync();
             await serviceTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
@@ -821,7 +977,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
     {
         await using var daemonMutex = await HeldMutex.AcquireAsync(
             DaemonAutoStart.GetDaemonMutexName(_testPipeName));
-        using var service = new ExcelMcpService();
+        using var service = CreateController();
         var commandTask = CliProcessHelper.RunAsync(
             "service start",
             timeoutMs: 42000,
@@ -838,13 +994,16 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
         }
         finally
         {
-            service.RequestShutdown();
+            await service.RequestShutdownAsync();
             await serviceTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
 
     private protected static string GetDaemonStartingMarkerName(string pipeName) =>
         DaemonAutoStart.GetDaemonStartingMarkerName(pipeName);
+
+    private protected static ExcelController CreateController() =>
+        new(launcher: new ProductProcessLauncher(CliProcessHelper.GetExePath(), []));
 
     private void KillDaemon()
     {
@@ -882,7 +1041,7 @@ public abstract class CliDaemonTestBase(ITestOutputHelper output) : IAsyncLifeti
             ITestOutputHelper output,
             TimeSpan? listenDelay = null)
         {
-            _pipeName = pipeName;
+            _pipeName = ServiceClient.GetControlPipeName(pipeName);
             _output = output;
             _listenDelay = listenDelay ?? TimeSpan.Zero;
             _serverTask = RunAsync();

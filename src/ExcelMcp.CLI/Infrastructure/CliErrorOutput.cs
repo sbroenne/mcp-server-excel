@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Sbroenne.ExcelMcp.Core.Models;
 using Sbroenne.ExcelMcp.Core.Utilities;
 using Sbroenne.ExcelMcp.Service;
 
@@ -22,26 +23,15 @@ internal static class CliErrorOutput
         return 1;
     }
 
-    public static int WriteServiceError(ServiceResponse response)
-    {
-        CliCommandRuntime.Current.Output.WriteLine(Serialize(
-            response.ErrorMessage,
-            response.ErrorCategory,
-            response.Command,
-            response.SessionId,
-            response.ExceptionType,
-            response.HResult,
-            response.InnerError,
-            null,
-            null,
-            response.PartialState));
-        return 1;
-    }
+    public static int WriteServiceError(ServiceResponse response) =>
+        CliResultOutput.Write(response);
 
     public static int WriteDaemonError(
         ServiceResponse response,
         string daemonState,
-        bool running)
+        bool running,
+        IReadOnlyList<OwnedProcessCleanup.RetainedExcelProcess>? retainedExcelProcesses = null,
+        string? retainedExcelError = null)
     {
         CliCommandRuntime.Current.Output.WriteLine(Serialize(
             response.ErrorMessage,
@@ -52,11 +42,14 @@ internal static class CliErrorOutput
             response.HResult,
             response.InnerError,
             daemonState,
-            running));
+            running,
+            response.PartialState,
+            retainedExcelProcesses,
+            retainedExcelError));
         return 1;
     }
 
-    public static int WriteError(string errorMessage, string? errorCategory = null)
+    public static int WriteError(string errorMessage, string? errorCategory = "InvalidInput")
     {
         CliCommandRuntime.Current.Output.WriteLine(
             Serialize(errorMessage, errorCategory, null, null, null, null, null, null, null));
@@ -73,9 +66,12 @@ internal static class CliErrorOutput
         string? innerError,
         string? daemonState,
         bool? running,
-        string? partialState = null)
+        string? partialState = null,
+        IReadOnlyList<OwnedProcessCleanup.RetainedExcelProcess>? retainedExcelProcesses = null,
+        string? retainedExcelError = null)
     {
-        return JsonSerializer.Serialize(new ErrorEnvelope
+        command ??= CliCommandRuntime.Current.CommandName;
+        var json = JsonSerializer.Serialize(new ErrorEnvelope
         {
             Success = false,
             ErrorMessage = errorMessage ?? "Unknown error.",
@@ -88,8 +84,14 @@ internal static class CliErrorOutput
             InnerError = innerError,
             PartialState = partialState is null ? null : JsonSerializer.Deserialize<JsonElement>(partialState),
             DaemonState = daemonState,
-            Running = running
+            Running = running,
+            RetainedExcelProcessCount = retainedExcelProcesses?.Count,
+            RetainedExcelProcesses = retainedExcelProcesses,
+            RetainedExcelError = retainedExcelError,
+            RecoveryMessage = retainedExcelProcesses?.Count > 0 ? OwnedProcessCleanup.RecoveryMessage : null
         }, ServiceProtocol.JsonOptions);
+        return ResultJson.Read(json, command).ToCliJson(
+            command, CliCommandRuntime.Current.OperationTimer.ElapsedMilliseconds);
     }
 
     private sealed class ErrorEnvelope
@@ -127,5 +129,17 @@ internal static class CliErrorOutput
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Running { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? RetainedExcelProcessCount { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<OwnedProcessCleanup.RetainedExcelProcess>? RetainedExcelProcesses { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RetainedExcelError { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RecoveryMessage { get; init; }
     }
 }

@@ -66,8 +66,9 @@ public abstract class PersistentServiceWindowTestBase(
         var batch = _fixture.BatchToken;
         RequireSuccess(_commands.ClearStatusBar(batch));
         Assert.False(Assert.IsType<bool>(
-            _fixture.ExecuteRawVerification((context, _) => context.App.StatusBar)));
+            _fixture.ExecuteRawVerification((context, _) => ((object)context.App.StatusBar))));
         RequireSuccess(_commands.SetState(batch, "normal"));
+        RequireSuccess(_commands.SetPosition(batch, width: 800, height: 600));
         RequireSuccess(_commands.Hide(batch));
     }
 

@@ -10,12 +10,14 @@ CLI help or MCP tool descriptions, not a separately maintained action list.
 
 ---
 
-## Charts (40 operations)
+## Charts (43 operations)
 
 - **Create visuals:** Build charts from ranges or worksheet Tables, or live PivotCharts linked to regular or Data Model PivotTables.
 - **Configure data:** Replace a regular chart's source, add or remove series, and control how rows, columns, blanks, and hidden cells are plotted.
 - **Explain results:** Set titles, axes, labels, legends, trendlines, and supported error bars.
 - **Shape presentation:** Use combo charts and secondary axes, styles, series/point formatting, and chart/plot-area formatting.
+- **Match chart text:** Set and inspect font name, size, bold, italic, and text colour on existing chart elements, including PivotCharts.
+- **Place titles and format lines:** Position and align chart titles, style primary or secondary axis lines, and show or hide chart and plot-area borders.
 - **Arrange and export:** Position charts against worksheet ranges, inspect their actual data and bounds, and export native image files.
 
 A live PivotChart follows its PivotTable's fields and filters. Its series are
@@ -31,12 +33,13 @@ totals or nonoverlapping placement.
 
 ---
 
-## Slicers (15 operations)
+## Slicers (18 operations)
 
 - **Filter interactively:** Create and manage visual filters for PivotTables or worksheet Tables, including model-backed PivotTables.
 - **Filter dates:** Add native PivotTable timelines and select calendar-date ranges.
 - **Share compatible filters:** Inspect and change connections between a PivotTable control and compatible shared-cache PivotTables.
 - **Arrange controls:** Inspect and update control position, dimensions, appearance, and supported layout settings.
+- **Match a brand:** Copy a slicer style, set colours and button-state formatting, list available styles, and apply one without changing layout or filters.
 
 A Table slicer filters its Table, not a separate PivotTable cache. PivotTable
 slicers and timelines affect only connected PivotTables; matching field names

@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Sbroenne.ExcelMcp.ComInterop.Session;
-using Sbroenne.ExcelMcp.Core.Utilities;
+using Sbroenne.ExcelMcp.Service;
 
 namespace Sbroenne.ExcelMcp.CLI.Infrastructure;
 
@@ -15,17 +15,31 @@ internal sealed class CliServiceTray : IDisposable
     private readonly NotifyIcon _notifyIcon;
     private readonly ContextMenuStrip _contextMenu;
     private readonly ToolStripMenuItem _sessionsMenu;
-    private readonly SessionManager _sessionManager;
-    private readonly Action _requestShutdown;
+    private readonly Func<IReadOnlyList<SessionDescriptor>> _getSessions;
+    private readonly Func<string, bool, Task<ServiceResponse>> _closeSession;
+    private readonly Func<Task<string?>> _requestShutdown;
+    private readonly Func<string, string, MessageBoxButtons, MessageBoxIcon, DialogResult> _showExitPrompt;
+    private readonly Action<string, string, ToolTipIcon> _showExitNotification;
     private readonly System.Windows.Forms.Timer _refreshTimer;
     private readonly TaskbarNotificationWindow _taskbarWindow;
     private bool _disposed;
     private DateTime _lastBalloonShown = DateTime.MinValue;
+    private bool _actionPending;
+    private bool _exitPending;
 
-    public CliServiceTray(SessionManager sessionManager, Action requestShutdown)
+    public CliServiceTray(
+        Func<IReadOnlyList<SessionDescriptor>> getSessions,
+        Func<string, bool, Task<ServiceResponse>> closeSession,
+        Func<Task<string?>> requestShutdown,
+        Func<string, string, MessageBoxButtons, MessageBoxIcon, DialogResult>? showExitPrompt = null,
+        Action<string, string, ToolTipIcon>? showExitNotification = null)
     {
-        _sessionManager = sessionManager;
+        _getSessions = getSessions;
+        _closeSession = closeSession;
         _requestShutdown = requestShutdown;
+        _showExitPrompt = showExitPrompt ?? ((message, title, buttons, icon) =>
+            MessageBox.Show(message, title, buttons, icon));
+        _showExitNotification = showExitNotification ?? ShowBalloon;
 
         _contextMenu = new ContextMenuStrip();
 
@@ -48,7 +62,7 @@ internal sealed class CliServiceTray : IDisposable
         // Exit (Alt+X mnemonic)
         var exitItem = new ToolStripMenuItem("E&xit");
         exitItem.AccessibleDescription = "Stop the ExcelMCP CLI service and exit";
-        exitItem.Click += (_, _) => ExitService();
+        exitItem.Click += (_, _) => _ = ExitServiceAsync();
         _contextMenu.Items.Add(exitItem);
 
         // Load icon
@@ -95,6 +109,8 @@ internal sealed class CliServiceTray : IDisposable
     /// <summary>
     /// Checks NuGet for a newer version after a 5-second delay and shows a balloon tip if available.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL001",
+        Justification = "Optional tray release notifications must not terminate the service or affect workbook operations when the network or notification UI is unavailable.")]
     private async void CheckForUpdateAsync()
     {
         try
@@ -123,19 +139,15 @@ internal sealed class CliServiceTray : IDisposable
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Tray refresh failures are logged and shown as status unavailable rather than an empty or healthy session list. This boundary does not change any workbook.")]
     private void RefreshSessionsMenu()
     {
         if (_disposed) return;
 
         try
         {
-            var sessions = _sessionManager.GetActiveSessions();
-
-            if (_contextMenu.InvokeRequired)
-            {
-                _contextMenu.Invoke(RefreshSessionsMenu);
-                return;
-            }
+            var sessions = _getSessions();
 
             _sessionsMenu.Text = $"&Sessions ({sessions.Count})";
             _sessionsMenu.DropDownItems.Clear();
@@ -148,11 +160,12 @@ internal sealed class CliServiceTray : IDisposable
             {
                 foreach (var session in sessions)
                 {
-                    var fileName = Path.GetFileName(session.FilePath);
+                    var fileName = session.WorkbookName ?? Path.GetFileName(session.FilePath ?? string.Empty);
+                    var location = session.FilePath ?? "No saved location";
                     var sessionMenu = new ToolStripMenuItem(fileName);
                     sessionMenu.AccessibleName = $"Session: {fileName}";
-                    sessionMenu.AccessibleDescription = $"Excel session for {session.FilePath}";
-                    sessionMenu.ToolTipText = $"Session: {session.SessionId}\nPath: {session.FilePath}";
+                    sessionMenu.AccessibleDescription = $"Excel session for {location}";
+                    sessionMenu.ToolTipText = $"Session: {session.SessionId}\nPath: {location}";
 
                     // Close session with save prompt
                     var closeItem = new ToolStripMenuItem("&Close Session...");
@@ -175,9 +188,11 @@ internal sealed class CliServiceTray : IDisposable
                 ? $"ExcelMCP CLI - {sessions.Count} session(s)"
                 : "ExcelMCP CLI Service";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // UI refresh errors should not crash the service
+            System.Diagnostics.Trace.TraceError("Could not refresh the tray session list: {0}", ex);
+            _sessionsMenu.Text = "&Sessions (status unavailable)";
+            _notifyIcon.Text = "ExcelMCP CLI - status unavailable";
         }
     }
 
@@ -192,39 +207,63 @@ internal sealed class CliServiceTray : IDisposable
         if (result == System.Windows.Forms.DialogResult.Cancel)
             return;
 
-        CloseSession(sessionId, save: result == System.Windows.Forms.DialogResult.Yes);
+        _ = CloseSessionAsync(sessionId, save: result == System.Windows.Forms.DialogResult.Yes);
     }
 
-    private void CloseSession(string sessionId, bool save)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Tray action boundary presents the exact failed close/save message in an Error balloon rather than terminating the UI thread or claiming the session closed.")]
+    internal async Task CloseSessionAsync(string sessionId, bool save)
     {
+        if (_actionPending || _exitPending) return;
+        _actionPending = true;
         try
         {
-            _sessionManager.CloseSession(sessionId, save: save);
+            var response = await Task.Run(() => _closeSession(sessionId, save));
+            if (!response.Success)
+                throw new InvalidOperationException(response.ErrorMessage);
+            if (_disposed) return;
             RefreshSessionsMenu();
             ShowBalloon("Session Closed",
                 save ? "Session saved and closed." : "Session closed without saving.");
         }
         catch (Exception ex)
         {
-            ShowBalloon("Error", $"Failed to close session: {ex.Message}", ToolTipIcon.Error);
+            if (!_disposed)
+                ShowBalloon("Error", $"Failed to close session: {ex.Message}", ToolTipIcon.Error);
+        }
+        finally
+        {
+            _actionPending = false;
         }
     }
 
-    private void CloseAllSessions()
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Tray action boundary presents the original close failure in an Error balloon; the success balloon is not shown when any session close fails.")]
+    private async void CloseAllSessions()
     {
+        if (_actionPending || _exitPending) return;
+        _actionPending = true;
         try
         {
-            var sessions = _sessionManager.GetActiveSessions().ToList();
+            var sessions = _getSessions();
             foreach (var session in sessions)
             {
-                _sessionManager.CloseSession(session.SessionId, save: false);
+                var response = await Task.Run(() => _closeSession(session.SessionId, false));
+                if (!response.Success)
+                    throw new InvalidOperationException(response.ErrorMessage);
             }
+            if (_disposed) return;
             RefreshSessionsMenu();
             ShowBalloon("Sessions Closed", $"Closed {sessions.Count} session(s).");
         }
         catch (Exception ex)
         {
-            ShowBalloon("Error", $"Failed to close sessions: {ex.Message}", ToolTipIcon.Error);
+            if (!_disposed)
+                ShowBalloon("Error", $"Failed to close sessions: {ex.Message}", ToolTipIcon.Error);
+        }
+        finally
+        {
+            _actionPending = false;
         }
     }
 
@@ -234,14 +273,15 @@ internal sealed class CliServiceTray : IDisposable
         if ((DateTime.Now - _lastBalloonShown).TotalSeconds < 2)
             return;
 
-        var sessions = _sessionManager.GetActiveSessions();
+        var sessions = _getSessions();
         if (sessions.Count == 0)
         {
             ShowBalloon("ExcelMCP CLI Service", "No active sessions.");
         }
         else
         {
-            var message = string.Join("\n", sessions.Select(s => $"• {Path.GetFileName(s.FilePath)}"));
+            var message = string.Join("\n", sessions.Select(s =>
+                $"• {s.WorkbookName ?? Path.GetFileName(s.FilePath ?? string.Empty)}"));
             ShowBalloon($"Active Sessions ({sessions.Count})", message);
         }
     }
@@ -252,6 +292,8 @@ internal sealed class CliServiceTray : IDisposable
         _notifyIcon.ShowBalloonTip(3000, title, message, icon);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL001",
+        Justification = "Optional version metadata in the About dialog must not terminate the daemon or affect sessions; the dialog remains accurate without release-notification information.")]
     private static async void ShowAbout()
     {
         var version = GetCurrentVersion();
@@ -344,11 +386,7 @@ internal sealed class CliServiceTray : IDisposable
             AccessibleName = "GitHub repository link",
             AccessibleDescription = $"Opens {githubUrl} in browser"
         };
-        githubLink.Click += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(githubUrl) { UseShellExecute = true }); }
-            catch { /* Ignore navigation errors */ }
-        };
+        githubLink.Click += (_, _) => OpenLink(githubUrl);
 
         var docsLabel = new Label
         {
@@ -366,11 +404,7 @@ internal sealed class CliServiceTray : IDisposable
             AccessibleName = "Documentation link",
             AccessibleDescription = $"Opens {docsUrl} in browser"
         };
-        docsLink.Click += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(docsUrl) { UseShellExecute = true }); }
-            catch { /* Ignore navigation errors */ }
-        };
+        docsLink.Click += (_, _) => OpenLink(docsUrl);
 
         var tabIndex = 2;
         var buttonY = 165;
@@ -421,6 +455,21 @@ internal sealed class CliServiceTray : IDisposable
         form.ShowDialog();
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Optional About-dialog browser navigation failure is traced, not allowed to terminate the daemon or alter any workbook operation.")]
+    private static void OpenLink(string url)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not open the requested product link: {0}", ex.Message);
+        }
+    }
+
     private static int CompareVersions(string current, string latest)
     {
         if (Version.TryParse(current, out var currentVer) && Version.TryParse(latest, out var latestVer))
@@ -435,66 +484,42 @@ internal sealed class CliServiceTray : IDisposable
         return informational?.Split('+')[0] ?? assembly.GetName().Version?.ToString() ?? "0.0.0";
     }
 
-    private void ExitService()
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "The asynchronous tray exit boundary reports failed requested saves and leaves the controller running for the user's next decision.")]
+    internal async Task ExitServiceAsync()
     {
-        var sessions = _sessionManager.GetActiveSessions();
-        if (sessions.Count > 0)
-        {
-            var result = MessageBox.Show(
-                $"There are {sessions.Count} active session(s).\n\n" +
-                "Do you want to save all sessions before exiting?",
-                "Exit ExcelMCP CLI",
-                MessageBoxButtons.YesNoCancel,
-                MessageBoxIcon.Question);
-
-            if (result == System.Windows.Forms.DialogResult.Cancel)
-                return;
-
-            if (result == System.Windows.Forms.DialogResult.Yes)
-            {
-                try
-                {
-                    foreach (var session in sessions)
-                    {
-                        _sessionManager.CloseSession(session.SessionId, save: true);
-                    }
-                    ShowBalloon("Sessions Saved", $"Saved and closed {sessions.Count} session(s).");
-                }
-                catch (Exception ex)
-                {
-                    var continueResult = MessageBox.Show(
-                        $"Error saving sessions: {ex.Message}\n\nExit anyway?",
-                        "Error",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Error);
-
-                    if (continueResult != System.Windows.Forms.DialogResult.Yes)
-                        return;
-                }
-            }
-            else
-            {
-                try
-                {
-                    foreach (var session in sessions)
-                    {
-                        _sessionManager.CloseSession(session.SessionId, save: false);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    ShowBalloon("Warning", $"Error closing sessions: {ex.Message}", ToolTipIcon.Warning);
-                }
-            }
-        }
-
+        if (_exitPending || _disposed) return;
+        _exitPending = true;
         try
         {
-            _requestShutdown();
+            var owned = _actionPending ? [] : _getSessions().Where(session => !session.IsAttached).ToArray();
+            var choice = owned.Length == 0 ? DialogResult.No : _showExitPrompt(
+                $"There are {owned.Length} sessions opened by ExcelMCP.\n\nSave and close before exiting?\n\n" +
+                "Yes: save and close. No: close saved workbooks and leave unsaved ones open and visible.\n" +
+                "Attached workbooks will remain open.",
+                "Exit ExcelMCP CLI", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (choice == DialogResult.Cancel) return;
+            if (choice == DialogResult.Yes)
+            {
+                foreach (var session in owned)
+                {
+                    var response = await Task.Run(() => _closeSession(session.SessionId, true));
+                    if (!response.Success)
+                        throw new InvalidOperationException(response.ErrorMessage);
+                }
+            }
+            var report = await Task.Run(_requestShutdown);
+            if (report is not null && !_disposed)
+                _showExitNotification("Excel left open", report, ToolTipIcon.Warning);
         }
-        catch (Exception ex) when (OperationFailureClassifier.Classify(ex) == "Busy")
+        catch (Exception ex)
         {
-            ShowBalloon("Shutdown Refused", ex.Message, ToolTipIcon.Warning);
+            if (!_disposed)
+                _showExitNotification("Error", $"Service exit did not finish: {ex.Message}", ToolTipIcon.Error);
+        }
+        finally
+        {
+            _exitPending = false;
         }
     }
 

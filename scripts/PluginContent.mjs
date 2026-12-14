@@ -1,11 +1,10 @@
-// Shared deterministic rules for publication and marketplace listings. No network or writes.
+// Deterministic plugin publication rules. No network or writes.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 export const pluginNames = ['excel-cli', 'excel-mcp'];
-export const publishedRepo = 'sbroenne/mcp-server-excel-plugins';
 const schema = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -79,15 +78,9 @@ export function compareVersions(left, right) {
     return 0;
 }
 
-export function assertTag(tag) {
-    if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('An existing published vX.Y.Z tag is required.');
-    assertVersion(tag.slice(1));
-    return tag;
-}
-
 export function externalCommandEnvironment(env = process.env) {
     const credentials = new Set([
-        'AWESOME_COPILOT_PR_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN',
+        'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN',
         'GH_AW_GITHUB_TOKEN', 'GH_AW_GITHUB_MCP_SERVER_TOKEN', 'PLUGINS_REPO_TOKEN', 'RELEASE_PAT',
         'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH', 'GIT_SSH_COMMAND', 'SSH_AUTH_SOCK',
     ]);
@@ -149,10 +142,19 @@ function requireFile(tree, name) {
     return file.bytes;
 }
 
+// Legacy single skills shipped references/range.md; the current quick-start skill has no references.
+function skillReference(skill, skills, files) {
+    if (skill.endsWith('-report-formatting')) return 'report-formatting.md';
+    if (skills.length !== 1) return null;
+    if (skill !== 'excel-cli') return 'range.md';
+    return files.some(file => file.startsWith(`${skill}/references/`)) ? 'range.md' : null;
+}
+
 export function pluginSkillNames(name, files) {
     if (!pluginNames.includes(name) || !Array.isArray(files) || files.some(file => typeof file !== 'string')) {
         throw new Error('Invalid plugin skill layout input.');
     }
+    if (files.length === 0) return [];
     const formatting = `${name}-report-formatting`;
     const skills = files.includes(`${formatting}/SKILL.md`) ? [formatting] : [name];
     if (name === 'excel-cli' && skills[0] === formatting && files.includes(`${name}/SKILL.md`)) skills.push(name);
@@ -162,7 +164,7 @@ export function pluginSkillNames(name, files) {
         throw new Error('Mixed or unexpected skill layout.');
     }
     for (const skill of skills) {
-        const reference = skill === formatting ? 'report-formatting.md' : skills.length === 1 ? 'range.md' : null;
+        const reference = skillReference(skill, skills, files);
         for (const file of [`${skill}/SKILL.md`, ...(reference ? [`${skill}/references/${reference}`] : [])]) {
             if (!files.includes(file)) throw new Error(`Missing required skill file: ${file}`);
         }
@@ -189,13 +191,14 @@ export function validatePlugin(tree, name, { expectedVersion, repairStamps = fal
         !Array.isArray(manifest.keywords) || manifest.keywords.some(value => typeof value !== 'string')) {
         throw new Error(`Invalid ${name} manifest metadata.`);
     }
-    const skills = pluginSkillNames(name, [...tree.keys()].filter(file => file.startsWith(`${prefix}skills/`))
-        .map(file => file.slice(`${prefix}skills/`.length)));
+    const skillFiles = [...tree.keys()].filter(file => file.startsWith(`${prefix}skills/`))
+        .map(file => file.slice(`${prefix}skills/`.length));
+    const skills = pluginSkillNames(name, skillFiles);
     for (const file of ['README.md',
         name === 'excel-cli' ? 'bin/start-cli.ps1' : 'mcp.json']) requireFile(tree, prefix + file);
     for (const skill of skills) {
         requireFile(tree, `${prefix}skills/${skill}/SKILL.md`);
-        const reference = skill.endsWith('-report-formatting') ? 'report-formatting.md' : skills.length === 1 ? 'range.md' : null;
+        const reference = skillReference(skill, skills, skillFiles);
         if (reference) requireFile(tree, `${prefix}skills/${skill}/references/${reference}`);
     }
     for (const stamp of ['version.txt', ...skills.map(skill => `skills/${skill}/VERSION`)]) {

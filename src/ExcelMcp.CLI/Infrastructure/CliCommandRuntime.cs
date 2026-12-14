@@ -73,6 +73,8 @@ internal sealed class CliCommandRuntime
             Console.IsOutputRedirected);
 
     internal ICliRequestClientFactory ClientFactory { get; }
+    internal string CommandName { get; set; } = "invocation";
+    internal System.Diagnostics.Stopwatch OperationTimer { get; } = System.Diagnostics.Stopwatch.StartNew();
     internal TextReader Input { get; }
     internal TextWriter Output { get; }
     internal TextWriter Error { get; }
@@ -119,7 +121,7 @@ internal sealed class DaemonConnectionAdapter : ICliDaemonConnection
         ServiceRequest request,
         CancellationToken cancellationToken,
         TimeSpan timeout) =>
-        DaemonConnectionPolicy.SendControlRequestAsync(
+        DaemonConnectionPolicy.SendObservedControlRequestAsync(
             pipeName,
             request,
             cancellationToken,

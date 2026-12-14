@@ -16,11 +16,14 @@ namespace Sbroenne.ExcelMcp.Core.Commands.Workbook;
 /// </summary>
 [ServiceCategory("Workbook")]
 [McpTool("workbook", Title = "Workbook Operations", Destructive = true, Category = "structure",
-    Description = "DOCUMENT INSPECTOR: inspect-document runs every available native module without requesting removals or saving, but can mark a saved workbook unsaved; reports savedBefore/savedAfter and supports read-only workbooks. fix-document-inspector requires inspector_index and the exact inspector_name returned by document inspection and removes an entire selected category, potentially including worksheets and data, with no tool-level undo or automatic save. Native inspector coverage is not a full privacy audit; comments/revisions and document properties are excluded. "
-        + "TABLE STYLES: create-table-style clones source_style_name without applying it; update-table-style takes a table_style_options object with native elementType names and differential formatting; delete-table-style can remove formatting from existing users. Font name/size, scripts and diagonal borders are unsupported. Built-in styles are read-only. Apply separately with table set-style, pivottable_calc set-layout-options, or slicer set-layout. "
-        + "inspect returns bounded worksheet, table, and visible named-range metadata; an optional cell preview requires sheet_name and is limited before reading. Hidden sheets are identified, not skipped; protected-sheet read failures are reported. "
-        + "REFRESH ALL: refreshes every workbook data connection and PivotTable, waits for refresh completion, and reports refreshed and failed queries, connections, and PivotTables. "
-        + "Change workbook document properties, protection and view options, save/copy workbooks, export fixed-format PDF/XPS, update/break external Excel links, and manage native themes and cell styles. CELL STYLES: create-cell-style captures exactly one visible source cell without modifying it; temporarily activates its worksheet and restores the prior view. Hidden source sheets are rejected without changing visibility. update-cell-style changes a custom definition and can affect all existing users throughout the workbook; omitted inclusion flags are preserved. delete-cell-style removes the custom name from existing users; Excel determines retained formatting. Built-in styles are read-only. Apply styles separately with range_format set-style. THEME: apply-theme takes an existing absolute-path .thmx file and changes theme-sensitive formatting throughout the workbook; fixed RGB remains fixed. Saving stays explicit. BREAK-EXTERNAL-LINK HAS NO TOOL-LEVEL UNDO: replaces linked formulas with their current values. SAVE-AS formats: auto, xlsx, xlsm, xlsb, xls; the active session follows the new path. DOCUMENT PROPERTIES: built-in properties can be updated; custom properties can be created, updated, and deleted. Printing and print preview are excluded because default-printer output and modal preview are unsafe for unattended automation.")]
+    Description = "Save, copy, export, refresh, and protect workbooks; manage document properties, view options, external links, themes, table styles, and cell styles. " +
+        "REFRESH ALL: refreshes every data connection and PivotTable, waits for completion, and reports refreshed and failed items. " +
+        "SAVE-AS formats: auto, xlsx, xlsm, xlsb, xls; the session follows the new path. save-as and save-copy-as write files even with AutoSave off; other actions leave edits unsaved unless AutoSave is on, and enabling AutoSave can save pending edits immediately. Printing is not supported. " +
+        "BREAK-EXTERNAL-LINK HAS NO TOOL-LEVEL UNDO: replaces linked formulas with their current values. " +
+        "DOCUMENT INSPECTOR: inspect-document runs every available native module without removing anything or saving, but can mark a saved workbook unsaved (reports savedBefore/savedAfter). fix-document-inspector requires inspector_index and the exact inspector_name from inspect-document and removes that whole category, possibly including worksheets and data, with no tool-level undo or automatic save. Not a full privacy audit: comments/revisions and document properties are excluded. " +
+        "TABLE STYLES: create-table-style clones source_style_name without applying it; update-table-style takes table_style_options with native elementType names; Font name/size, scripts, and diagonal borders are unsupported. Apply with table set-style, pivottable_calc set-layout-options, slicer apply-style for ordinary slicers, or slicer update-slicer for timelines. " +
+        "CELL STYLES: create-cell-style copies one visible source cell; update-cell-style can change all existing users and keeps omitted inclusion flags. Apply with range_format set-style. Deleting a table or cell style removes it from existing users. Built-in styles are read-only. " +
+        "THEME: apply-theme takes an absolute path to an existing .thmx file and changes theme-sensitive formatting throughout the workbook; fixed RGB colors stay.")]
 [McpReadOnlyActions("inspect", "list-table-styles", "get-table-style", "list-cell-styles", "get-cell-style", "get-info",
     "get-theme", "list-document-properties", "get-document-property", "list-external-links", "get-protection", "get-view-options")]
 public interface IWorkbookCommands
@@ -136,7 +139,7 @@ public interface IWorkbookCommands
     [ServiceAction("get-cell-style")]
     CellStyleResult GetCellStyle(IExcelBatch batch, [RequiredParameter] string styleName);
 
-    /// <summary>Creates a custom cell style from exactly one visible source cell's stored formatting, without modifying that cell. Temporarily activates its worksheet and restores the prior view; hidden sheets are rejected without changing visibility. Existing names are rejected. Apply it separately with range_format set-style.</summary>
+    /// <summary>Creates a custom cell style from exactly one visible source cell's stored formatting, without modifying that cell. Temporarily activates its worksheet and restores the prior view; hidden sheets are rejected without changing visibility. Existing names are rejected. Apply it separately with range_format set-style (CLI: rangeformat set-style).</summary>
     /// <param name="batch">Excel batch session.</param>
     /// <param name="styleName">New custom cell-style name; must not already exist.</param>
     /// <param name="sourceSheetName">Visible source worksheet name.</param>
@@ -161,6 +164,12 @@ public interface IWorkbookCommands
     [ServiceAction("get-info")]
     WorkbookInfoResult GetInfo(IExcelBatch batch);
 
+    /// <summary>Changes AutoSave only for the selected workbook and returns its confirmed status. Enabling AutoSave can immediately save pending edits. Unsupported settings and native failures are errors; no rollback is promised.</summary>
+    /// <param name="batch">Excel batch session.</param>
+    /// <param name="enabled">Whether Excel AutoSave should be enabled.</param>
+    [ServiceAction("set-auto-save")]
+    WorkbookInfoResult SetAutoSave(IExcelBatch batch, [RequiredParameter] bool enabled);
+
     /// <summary>Reads all 12 native workbook theme colors and major/minor Latin, East Asian, and complex-script font definitions. Empty script font names remain empty; no fallback font is invented.</summary>
     /// <param name="batch">Excel batch session.</param>
     [ServiceAction("get-theme")]
@@ -172,7 +181,7 @@ public interface IWorkbookCommands
     [ServiceAction("apply-theme")]
     WorkbookThemeResult ApplyTheme(IExcelBatch batch, [RequiredParameter] string themePath);
 
-    /// <summary>Lists built-in and/or custom workbook document properties.</summary>
+    /// <summary>Lists built-in and/or custom workbook document properties. Each property reports valueAvailable and valueError. An unreadable built-in value can be undefined or its getter can have failed; valueAvailable=false does not prove absence. Inspect the native error rather than interpreting a null value as empty metadata.</summary>
     /// <param name="batch">Excel batch session</param>
     /// <param name="includeBuiltIn">Include built-in document properties</param>
     /// <param name="includeCustom">Include custom document properties</param>
@@ -182,7 +191,7 @@ public interface IWorkbookCommands
         bool includeBuiltIn = true,
         bool includeCustom = true);
 
-    /// <summary>Gets one built-in or custom workbook document property.</summary>
+    /// <summary>Gets one built-in or custom workbook document property, including valueAvailable and valueError. An unreadable value is explicitly reported, not treated as confirmed absence; unexpected native errors still fail the operation.</summary>
     /// <param name="batch">Excel batch session</param>
     /// <param name="propertyName">Document property name</param>
     /// <param name="scope">Property collection: built-in or custom</param>

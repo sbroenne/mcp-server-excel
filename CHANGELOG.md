@@ -11,6 +11,286 @@ This changelog covers all components:
 
 Entries are short and end-user-facing. Format follows [Keep a Changelog](https://keepachangelog.com/); this project uses [Semantic Versioning](https://semver.org/). Starting with this file, entries are compiled automatically from [changesets](.changeset/README.md) at release time — see [Release Strategy](docs/RELEASE-STRATEGY.md#changelog-generation) for how to add one.
 
+## [2.6.13] - 2026-11-19
+
+### Patch Changes
+
+- [#1328](https://github.com/sbroenne/mcp-server-excel/pull/1328) [`f7793ba`](https://github.com/sbroenne/mcp-server-excel/commit/f7793ba9eff6c7638aeb8ad8d03977d02100d83a) Thanks [@sbroenne](https://github.com/sbroenne)! - Updated ExcelMcp's dependencies, including its Microsoft identity and Azure libraries.
+
+## [2.6.12] - 2026-11-10
+
+### Patch Changes
+
+- [#1303](https://github.com/sbroenne/mcp-server-excel/pull/1303) [`c6d9fd8`](https://github.com/sbroenne/mcp-server-excel/commit/c6d9fd8333c77d95e59a3be938dfd1efc16fad0e) Thanks [@sbroenne](https://github.com/sbroenne)! - The Excel CLI plugin now includes a short `excel-cli` quick-start skill. It gives agents the usual open, change, check and save routine in batches and the exact names of common actions, so they need far fewer help lookups. The Excel MCP plugin and the VS Code extension still include no skills.
+
+- [#1308](https://github.com/sbroenne/mcp-server-excel/pull/1308) [`2e2cdee`](https://github.com/sbroenne/mcp-server-excel/commit/2e2cdeefa4d3d380503995a7901e7e2b996a90ad) Thanks [@sbroenne](https://github.com/sbroenne)! - Include a confirmed blocking Excel dialog's title and readable message in busy errors and commands refused after an earlier wait expired, in both excelcli and MCP. Preserve available dialog titles when the dialog is not responding, without changing timeouts, answering prompts, or discarding workbook edits.
+
+- [#1304](https://github.com/sbroenne/mcp-server-excel/pull/1304) [`e2a9f40`](https://github.com/sbroenne/mcp-server-excel/commit/e2a9f401697d5d49bb8be50d15cb654eb22af657) Thanks [@sbroenne](https://github.com/sbroenne)! - Fix Power Query and workbook `refresh-all` reporting PivotTables as refreshed while their totals are still out of date. Each report now refreshes individually, including when several reports use separate caches for the same source. Applies to both the CLI and MCP Server.
+
+## [2.6.11] - 2026-11-03
+
+### Patch Changes
+
+- [#1299](https://github.com/sbroenne/mcp-server-excel/pull/1299) [`4a6c58d`](https://github.com/sbroenne/mcp-server-excel/commit/4a6c58d838bbad74a26f4d9d4802ff46088a5092) Thanks [@sbroenne](https://github.com/sbroenne)! - Cancelling CLI startup or `service stop` now promptly stops waiting for another startup or stop request. Existing wait limits and protection against duplicate services are unchanged.
+
+## [2.6.10] - 2026-11-02
+
+### Minor Changes
+
+- [#1298](https://github.com/sbroenne/mcp-server-excel/pull/1298) [`4a4885b`](https://github.com/sbroenne/mcp-server-excel/commit/4a4885b7a32fcd13708c99d0f63307261de3c614) Thanks [@sbroenne](https://github.com/sbroenne)! - Create custom slicer styles by copying an existing style and choosing colours, borders, and bold text for each button state. List available styles and apply one to a PivotTable, Data Model, or Table slicer without changing its layout or filters, through either excelcli or MCP.
+
+## [2.6.9] - 2026-11-02
+
+### Minor Changes
+
+- [#1294](https://github.com/sbroenne/mcp-server-excel/pull/1294) [`33ab051`](https://github.com/sbroenne/mcp-server-excel/commit/33ab05197b55eb8c434df960afcb5a3c3220e19a) Thanks [@sbroenne](https://github.com/sbroenne)! - Add an MCP `batch` tool to run a list of commands in order using the same input format as CLI batch jobs. It continues after errors by default, supports stopping at the first failure, and returns numbered results. It does not roll back after failure; individual commands can save or discard edits.
+
+  MCP discovery shows the exact batch command and argument names, and file results use `workbook_session_id` consistently. Both entry points stop after timeouts or reported unknown completion, even when continuing after ordinary errors.
+
+### Patch Changes
+
+- [#1295](https://github.com/sbroenne/mcp-server-excel/pull/1295) [`34ce994`](https://github.com/sbroenne/mcp-server-excel/commit/34ce9942b94048a1cbfb978df3adbf9d5ad35c87) Thanks [@Antrakt92](https://github.com/Antrakt92)! - CLI range and table sorting now preserve column selections and descending order in camelCase JSON options. Existing PascalCase fields remain supported.
+
+- [#1279](https://github.com/sbroenne/mcp-server-excel/pull/1279) [`d8091d2`](https://github.com/sbroenne/mcp-server-excel/commit/d8091d29f90ffe5ac1b94a2837c413e4bf6a6036) Thanks [@Antrakt92](https://github.com/Antrakt92)! - Creating a named range now rejects invalid names without leaving a temporary name, and accepts English formula syntax with non-US regional settings. Equivalent spellings of existing names and unqualified names that resolve to an active-sheet local name are rejected before changing their reference, visibility, or other metadata. Names in different explicit scopes remain distinct. If assigning the formula fails after a new name is created, the error reports that name and its reference when readable, without automatically deleting it.
+
+- [#1285](https://github.com/sbroenne/mcp-server-excel/pull/1285) [`edb5ead`](https://github.com/sbroenne/mcp-server-excel/commit/edb5eada99b5e8243e601be3c790b677cf7caa68) Thanks [@Antrakt92](https://github.com/Antrakt92)! - Keep numbers that happen to match Excel error codes as numbers in range reads and formula traces. Formulas returning these numbers are also no longer reported as blocked spills; actual cell errors still include their error names and diagnostics.
+
+## [2.6.8] - 2026-11-02
+
+### Patch Changes
+
+- [#1287](https://github.com/sbroenne/mcp-server-excel/pull/1287) [`442b480`](https://github.com/sbroenne/mcp-server-excel/commit/442b480940e4b040768491ef3dc853a1d146c358) Thanks [@sbroenne](https://github.com/sbroenne)! - Restore `excelcli list-actions` so agents can discover exact workbook actions as compact JSON without connecting to Excel. Include all session actions and document action-specific help. Remove the CLI discovery and both report-formatting skills from product packages; keep native help, plugin launchers, MCP configuration, and the optional report-formatting reference.
+
+## [2.6.7] - 2026-11-01
+
+### Minor Changes
+
+- [#1284](https://github.com/sbroenne/mcp-server-excel/pull/1284) [`b7fa17a`](https://github.com/sbroenne/mcp-server-excel/commit/b7fa17ac38e5c1918338cac69654f524097eb576) Thanks [@sbroenne](https://github.com/sbroenne)! - Position and align chart titles, set axis line colours and thickness, and show or hide chart and plot-area borders. These options work through both the CLI and MCP Server, including on PivotCharts.
+
+### Patch Changes
+
+- [#1280](https://github.com/sbroenne/mcp-server-excel/pull/1280) [`3b055cb`](https://github.com/sbroenne/mcp-server-excel/commit/3b055cb5e173f5e298969da2a56d2be93c06469d) Thanks [@Antrakt92](https://github.com/Antrakt92)! - Keep caller cancellation distinct from service timeouts and connection failures, including when the pipe disconnects at the same time. Preserve unlimited connection waits while respecting any finite total request deadline.
+
+  If opening or creating a workbook finishes just as the caller cancels, reveal the completed workbook before reporting cancellation. Do not save, close, or undo its changes.
+
+## [2.6.6] - 2026-10-31
+
+### Minor Changes
+
+- [#1283](https://github.com/sbroenne/mcp-server-excel/pull/1283) [`18aae84`](https://github.com/sbroenne/mcp-server-excel/commit/18aae84d46f5b42b0662b8e8cc683d1869d2d404) Thanks [@sbroenne](https://github.com/sbroenne)! - Set a sheet's scroll position and optional selection with `window set-view` before saving. `window get-view` now reports the actual top-left cell, selection, and active cell, so dashboards can open at the intended position. Available through both excelcli and MCP.
+
+## [2.6.5] - 2026-10-31
+
+### Patch Changes
+
+- [#1278](https://github.com/sbroenne/mcp-server-excel/pull/1278) [`35dda84`](https://github.com/sbroenne/mcp-server-excel/commit/35dda847f4ad6b3bafbebd892c81e2205937cbf4) Thanks [@Antrakt92](https://github.com/Antrakt92)! - Reduce repeated JSON processing when converting Service responses into MCP replies. Keep errors, warnings, partial state and telemetry unchanged.
+
+## [2.6.4] - 2026-10-30
+
+### Patch Changes
+
+- [#1277](https://github.com/sbroenne/mcp-server-excel/pull/1277) [`c036473`](https://github.com/sbroenne/mcp-server-excel/commit/c036473dd727c38636acb5aa24653de1f420a970) Thanks [@sbroenne](https://github.com/sbroenne)! - **PivotTable cache sharing** ([#1276](https://github.com/sbroenne/mcp-server-excel/issues/1276)): `share-cache` now lets Excel decide whether
+  two reports can share a cache instead of rejecting them through custom
+  compatibility checks.
+
+## [2.6.3] - 2026-10-30
+
+### Minor Changes
+
+- [#1275](https://github.com/sbroenne/mcp-server-excel/pull/1275) [`cd029fe`](https://github.com/sbroenne/mcp-server-excel/commit/cd029fef20a3495e6aa65ebe323dc1a9d1063895) Thanks [@sbroenne](https://github.com/sbroenne)! - Set and inspect chart text fonts, sizes, colours, bold and italic through the CLI and MCP server. Supports existing titles, axis labels and titles, data labels, legends and whole-chart text settings on ordinary charts and PivotCharts, including Data Model PivotCharts.
+
+## [2.6.2] - 2026-10-30
+
+### Patch Changes
+
+- [#1274](https://github.com/sbroenne/mcp-server-excel/pull/1274) [`a180012`](https://github.com/sbroenne/mcp-server-excel/commit/a1800122bade23523a813090b772f1203f3230ff) Thanks [@sbroenne](https://github.com/sbroenne)! - CLI and MCP workbook close responses automatically return a compact `closeTimingsMs` breakdown to the calling agent, without environment settings or timing files.
+
+  Closing no longer forces general memory cleanup or waits for the Excel process to disappear after any requested save, confirmed workbook close, any appropriate Quit, and release of the Excel objects we used. An empty background copy of ExcelMcp finishes through the same internal reply without extra status or stop requests, while saving rules, protection of other workbooks, and recovery after failures remain unchanged.
+
+- [#1268](https://github.com/sbroenne/mcp-server-excel/pull/1268) [`efd3374`](https://github.com/sbroenne/mcp-server-excel/commit/efd337402b3934387ffa536aca6930e913913840) Thanks [@sbroenne](https://github.com/sbroenne)! - Removing all chart data labels no longer fails after Excel removes the labels or when a selected series has none. This works for one series or all series through both CLI and MCP.
+
+## [2.6.1] - 2026-10-29
+
+### Patch Changes
+
+- [#1267](https://github.com/sbroenne/mcp-server-excel/pull/1267) [`da38017`](https://github.com/sbroenne/mcp-server-excel/commit/da38017809ffb30514a55665470b09d3df289298) Thanks [@sbroenne](https://github.com/sbroenne)! - Stop the Excel MCP server from steadily adding threads and handles while idle. The server still shuts down when its client disconnects or exits unexpectedly.
+
+## [2.6.0] - 2026-10-29
+
+### Minor Changes
+
+- [#1260](https://github.com/sbroenne/mcp-server-excel/pull/1260) [`b39d1a0`](https://github.com/sbroenne/mcp-server-excel/commit/b39d1a06af48f5d024dea6d37dd9c303893a0838) Thanks [@sbroenne](https://github.com/sbroenne)! - Removed the CLI's leftover `--sheet` and `--range` option names. Use `--sheet-name` and `--range-address` instead; the old names are now rejected instead of quietly accepted.
+
+- [#1256](https://github.com/sbroenne/mcp-server-excel/pull/1256) [`c2b30c7`](https://github.com/sbroenne/mcp-server-excel/commit/c2b30c73b42211201fcf8491f5db7eeabd146045) Thanks [@sbroenne](https://github.com/sbroenne)! - CLI commands and batch items now share one JSON layout, with returned values under `data`, failure details under `error`, and an operation time in `durationMs`. Scripts must update their field lookups; batch items keep their `index` but no longer repeat a result wrapper or command summary.
+
+  Important warnings, failures, partial state, and inspection limits remain visible. Power Query lists omit formula previews; full query reads remain unchanged.
+
+### Patch Changes
+
+- [#1257](https://github.com/sbroenne/mcp-server-excel/pull/1257) [`2797e73`](https://github.com/sbroenne/mcp-server-excel/commit/2797e73e5443bd473902abe2027a3617e8d93602) Thanks [@sbroenne](https://github.com/sbroenne)! - Make CLI batch jobs easier to discover and use from the executable alone, with runnable help examples and exact per-action argument names. Invalid input errors now point to the relevant help and suggest verified command spellings without changing or executing rejected requests.
+
+- [#1260](https://github.com/sbroenne/mcp-server-excel/pull/1260) [`b39d1a0`](https://github.com/sbroenne/mcp-server-excel/commit/b39d1a06af48f5d024dea6d37dd9c303893a0838) Thanks [@sbroenne](https://github.com/sbroenne)! - The CLI starts its background service about 4 seconds faster, and `service stop` returns about 1.5 seconds faster when the service is not running. Neither waits for a connection timeout when the service is not there.
+
+- [#1260](https://github.com/sbroenne/mcp-server-excel/pull/1260) [`b39d1a0`](https://github.com/sbroenne/mcp-server-excel/commit/b39d1a06af48f5d024dea6d37dd9c303893a0838) Thanks [@sbroenne](https://github.com/sbroenne)! - **Clear error for a CLI option with no value**: when a value such as `--session <id>` or `--sheet-name <name>` is left out, `excelcli` now reports "Option '--session' requires a value." It no longer sends the command with the placeholder `__default_command` as the value, which produced confusing "Session '__default_command' not found" errors.
+
+- [#1259](https://github.com/sbroenne/mcp-server-excel/pull/1259) [`53bad9b`](https://github.com/sbroenne/mcp-server-excel/commit/53bad9b94327c4fdf5ccd6662aced58aaf398fd8) Thanks [@sbroenne](https://github.com/sbroenne)! - CLI help now explains pending Excel operations, notice inspection limits, and approval flags. Action-specific help includes the action's description as well as its options, with explicit CLI command and flag names where they differ from MCP. The `excel-cli` agent skill guides safe command selection, dialog recovery, and authorized writes.
+
+- [#1257](https://github.com/sbroenne/mcp-server-excel/pull/1257) [`2797e73`](https://github.com/sbroenne/mcp-server-excel/commit/2797e73e5443bd473902abe2027a3617e8d93602) Thanks [@sbroenne](https://github.com/sbroenne)! - Let Excel determine which files and web addresses it can open, with URL parameters passed unchanged. Remove custom host, file-format, exclusive-access, and visibility checks from both CLI and MCP opening. Excel can open readable files without requiring write access first. Fix finding and reconnecting to personal OneDrive workbooks when Excel reports their web address instead of their synced Windows path.
+
+  Keep files selected by different values after `?` separate without showing credentials or those values in reported addresses. Use consistent Windows paths after a failed copy or move between files, so Save As no longer leaves the old path marked as in use.
+
+- [#1265](https://github.com/sbroenne/mcp-server-excel/pull/1265) [`bda664c`](https://github.com/sbroenne/mcp-server-excel/commit/bda664cd7da89eae7857d99bcff3b130400f177f) Thanks [@sbroenne](https://github.com/sbroenne)! - Named formulas now accept invariant formulas, including decimal constants and table references, regardless of Windows regional settings.
+
+- [#1258](https://github.com/sbroenne/mcp-server-excel/pull/1258) [`1d5dbeb`](https://github.com/sbroenne/mcp-server-excel/commit/1d5dbebbe8ff9519ff9ee10fd29d21dd440e26a0) Thanks [@sbroenne](https://github.com/sbroenne)! - Remove optional result-field selection from CLI, MCP, and batch requests. Compact results, complete warnings and failure details, and Power Query lists without formula previews remain unchanged; full query reads are still available.
+
+- [#1252](https://github.com/sbroenne/mcp-server-excel/pull/1252) [`9210fac`](https://github.com/sbroenne/mcp-server-excel/commit/9210facb21787adbd1cd826f4b46275d143a91b9) Thanks [@sbroenne](https://github.com/sbroenne)! - Move Excel work out of the CLI background service and MCP controller so status and tray controls do not wait behind workbook operations. Bound service stopping and connection cleanup without saving, discarding, or ending Excel work to escape an expired wait. Keep sequential batch commands and JSON results, with live progress written separately.
+
+  Keep failed or unfinished cross-file worksheet transfers in a reported recovery session owning both workbooks. Preserve their exact partial state and original error without repeating the transfer or discarding edits. An explicit recovery save writes remaining changes in both workbooks without saving unchanged files again.
+
+- [#1261](https://github.com/sbroenne/mcp-server-excel/pull/1261) [`6c0de58`](https://github.com/sbroenne/mcp-server-excel/commit/6c0de58c064c46d6db068525e6b91e232bd842a5) Thanks [@sbroenne](https://github.com/sbroenne)! - Shrink the MCP tool list by about 40% so it takes less of the AI's context. Tools no longer advertise result schemas; replies still include the same JSON as text and structured content. Parameter descriptions in MCP and CLI help keep "required for" action lists but drop "valid for" lists, because both entry points already reject parameters an action does not use and name the valid ones. The longest tool descriptions are shorter and no longer repeat parameter details, and action summaries in MCP and CLI help no longer include implementation notes or extra spacing.
+
+- [#1265](https://github.com/sbroenne/mcp-server-excel/pull/1265) [`bda664c`](https://github.com/sbroenne/mcp-server-excel/commit/bda664cd7da89eae7857d99bcff3b130400f177f) Thanks [@sbroenne](https://github.com/sbroenne)! - PivotTable data results now include the displayed column headers, row labels, and grand totals for reports with row fields, including reports with filters or hidden totals.
+
+## [2.5.7] - 2026-10-27
+
+### Minor Changes
+
+- [#1251](https://github.com/sbroenne/mcp-server-excel/pull/1251) [`bcbd186`](https://github.com/sbroenne/mcp-server-excel/commit/bcbd186c4e926db4e47c811a996d0b7f3740ab6d) Thanks [@sbroenne](https://github.com/sbroenne)! - Add four actions in ExcelMcp and excelcli to check workbook opening restrictions, allow editing, request access to data connections, or enable VBA macros (code stored in the workbook). Each change needs separate approval; allowing editing or connections also needs approval for Excel to remember that the file is trusted.
+
+  Existing workbooks now open with VBA macros disabled, including .xlsm files. Enabling them requires approval to close and reopen a saved workbook on this computer, which can run code as it opens; unsaved changes are never saved or discarded automatically.
+
+## [2.5.6] - 2026-10-27
+
+### Minor Changes
+
+- [#1239](https://github.com/sbroenne/mcp-server-excel/pull/1239) [`36f6079`](https://github.com/sbroenne/mcp-server-excel/commit/36f607913babffc285e8b5f0c3a05e7777295c34) Thanks [@sbroenne](https://github.com/sbroenne)! - Move an existing worksheet-backed PivotTable onto another report's existing cache with `pivottable share-cache` in CLI and MCP, without recreating either report. The operation checks source and report compatibility first and leaves slicer connections explicit.
+
+### Patch Changes
+
+- [#1241](https://github.com/sbroenne/mcp-server-excel/pull/1241) [`c7cdb18`](https://github.com/sbroenne/mcp-server-excel/commit/c7cdb18330b3e86be23795daf43ecc8dd079822d) Thanks [@sbroenne](https://github.com/sbroenne)! - Formula tracing now defaults to short reports with adjustable limits on relationship steps, returned cells, and formula or text-value previews in both CLI and MCP. Reports clearly flag omitted cells and shortened text while retaining Excel's existing same-worksheet coverage limits and leaving the workbook unchanged.
+
+- [#1248](https://github.com/sbroenne/mcp-server-excel/pull/1248) [`ce533e0`](https://github.com/sbroenne/mcp-server-excel/commit/ce533e055286bbb928861d927a3b6c8fad47bd1f) Thanks [@sbroenne](https://github.com/sbroenne)! - ExcelMcp now includes readable text from open Excel prompts in some data connection and PivotTable errors, and when a prompt blocks saving, closing, refresh checks, or account settings; if the text cannot be read, the error says so. It suggests finishing any needed sign-in and retrying before refreshing data, which still needs separate permission because it can change workbook data.
+
+  Save As also checks for prompts when working with a workbook that was already open, without answering prompts, reading passwords, or saving or discarding edits.
+
+- [#1242](https://github.com/sbroenne/mcp-server-excel/pull/1242) [`d15084b`](https://github.com/sbroenne/mcp-server-excel/commit/d15084b45585870397be15325eca940c3d4f196d) Thanks [@sbroenne](https://github.com/sbroenne)! - Worksheet and screenshot MCP tools now use the same command definitions as the CLI and batch commands. Existing command names, screenshot defaults, image results, and worksheet transfers without an open session are preserved.
+
+## [2.5.5] - 2026-10-25
+
+### Patch Changes
+
+- [#1236](https://github.com/sbroenne/mcp-server-excel/pull/1236) [`b825594`](https://github.com/sbroenne/mcp-server-excel/commit/b825594a7a856de6894a169ab9b4115335c26a68) Thanks [@sbroenne](https://github.com/sbroenne)! - CLI batch results now include a short `commandSummary` showing selected target names, ranges, and inline write dimensions, including on failed entries. Existing results, errors, and exit behavior are unchanged.
+
+- [#1235](https://github.com/sbroenne/mcp-server-excel/pull/1235) [`148a4d9`](https://github.com/sbroenne/mcp-server-excel/commit/148a4d98f4bbeea54949b18fbae587ff9c7942fd) Thanks [@sbroenne](https://github.com/sbroenne)! - When Windows cannot bring Excel to the front, the error now explains how to select Excel using the Windows taskbar or Alt+Tab. The command still reports an error when Excel cannot come forward.
+
+- [#1238](https://github.com/sbroenne/mcp-server-excel/pull/1238) [`ce3c3a0`](https://github.com/sbroenne/mcp-server-excel/commit/ce3c3a0da768112ea0d946618ea5b22e2390ab9a) Thanks [@sbroenne](https://github.com/sbroenne)! - Freezing panes now replaces an existing split with the requested rows and columns, including on scrolled worksheets, without changing the selected cells. In Page Layout view, it explains how to switch to Normal view instead of returning a generic Excel error, and leaves pane settings unchanged.
+
+## [2.5.4] - 2026-10-25
+
+### Patch Changes
+
+- [#1165](https://github.com/sbroenne/mcp-server-excel/pull/1165) [`0b929d7`](https://github.com/sbroenne/mcp-server-excel/commit/0b929d713b4f9f27227035b7a648fcb5ef0410c7) Thanks [@sbroenne](https://github.com/sbroenne)! - Read the exact transparency of individual column-chart points, including fully opaque and fully transparent fills, without changing neighboring points. Marker transparency limits remain unchanged.
+
+- [#1165](https://github.com/sbroenne/mcp-server-excel/pull/1165) [`0b929d7`](https://github.com/sbroenne/mcp-server-excel/commit/0b929d713b4f9f27227035b7a648fcb5ef0410c7) Thanks [@sbroenne](https://github.com/sbroenne)! - Correct the text, web, and XML connection type names. Reading or changing a legacy text or web import's refresh settings now uses its worksheet query and retains its source and import settings.
+
+  Fix moving an existing text or web import to another worksheet. Keep its extraction, formatting and refresh settings, its connection name and description after saving and reopening, and the original source cells. Loading again at the existing A1 refreshes that import without shifting nearby cells. If refreshing a copied import fails, report the original and copied imports and connection so the remaining changes can be inspected before retrying.
+
+- [#1165](https://github.com/sbroenne/mcp-server-excel/pull/1165) [`0b929d7`](https://github.com/sbroenne/mcp-server-excel/commit/0b929d713b4f9f27227035b7a648fcb5ef0410c7) Thanks [@sbroenne](https://github.com/sbroenne)! - Fix saving and closing workbooks after Data Model queries. ExcelMcp now avoids a screen-update change that could make Excel mark a saved workbook as changed again. Save failures still leave the session open and report the error.
+
+- [#1165](https://github.com/sbroenne/mcp-server-excel/pull/1165) [`0b929d7`](https://github.com/sbroenne/mcp-server-excel/commit/0b929d713b4f9f27227035b7a648fcb5ef0410c7) Thanks [@sbroenne](https://github.com/sbroenne)! - VBA runs now reject more than 30 arguments with a clear input error before running the macro.
+
+- [#1165](https://github.com/sbroenne/mcp-server-excel/pull/1165) [`0b929d7`](https://github.com/sbroenne/mcp-server-excel/commit/0b929d713b4f9f27227035b7a648fcb5ef0410c7) Thanks [@sbroenne](https://github.com/sbroenne)! - Data Model column results now return `"isCalculated": null` when Excel cannot say whether a column is calculated, rather than incorrectly claiming `false`. Both the MCP server and command-line tool report this as unknown.
+
+## [2.5.3] - 2026-10-23
+
+### Patch Changes
+
+- [#1233](https://github.com/sbroenne/mcp-server-excel/pull/1233) [`ed138e3`](https://github.com/sbroenne/mcp-server-excel/commit/ed138e31f6fb092abfbdb173166cf4e51aa45010) Thanks [@sbroenne](https://github.com/sbroenne)! - Stopping the service no longer fails or gets stuck. Exiting the CLI tray after you closed a workbook in Excel no longer shows an error. `excelcli service stop`, the tray's Exit, and MCP Server shutdown now always stop the service. Saved workbooks are closed, and unsaved ones stay open and visible without saving. If a workbook is busy, waiting for a prompt, or does not answer the shutdown request within the shutdown wait (at most 30 seconds), that Excel copy is left exactly as it is, made visible, and reported by process number: `service stop` returns it as `shutdownWarning`, the tray shows it, and the MCP Server writes it to its log. Nothing is saved, discarded, or force-stopped. Saving a workbook that was closed in Excel now fails with a clear message instead of an unclear Excel error.
+
+## [2.5.2] - 2026-10-23
+
+### Patch Changes
+
+- [#1232](https://github.com/sbroenne/mcp-server-excel/pull/1232) [`023b779`](https://github.com/sbroenne/mcp-server-excel/commit/023b77993d5e37e9363ba0aae657ae11492dcfe0) Thanks [@sbroenne](https://github.com/sbroenne)! - CLI service status and stop now report Excel copies left by an earlier service without closing them, and those copies no longer block startup. Session status avoids waiting for workbook-location bookkeeping and includes the current operation's start time. Error-cell scans use whole-range checks instead of slow cell-by-cell checks when Excel reports no matching cells.
+
+## [2.5.1] - 2026-10-23
+
+### Minor Changes
+
+- [#1226](https://github.com/sbroenne/mcp-server-excel/pull/1226) [`ec6d5ef`](https://github.com/sbroenne/mcp-server-excel/commit/ec6d5efcfe273fade777c8838cd3b69bf2e07372) Thanks [@sbroenne](https://github.com/sbroenne)! - Opening workbooks now preserves Excel AutoSave and reports its status. Use the new workbook `set-auto-save` action in MCP or excelcli to change it explicitly; enabling it can save pending edits.
+
+  Stopping ExcelMcp no longer saves pending edits automatically. Saved workbooks it opened close, while unsaved ones stay open and visible for you to review. Attached workbooks remain untouched. Save and close explicitly when a completed job should leave no workbook open.
+
+### Patch Changes
+
+- [#1217](https://github.com/sbroenne/mcp-server-excel/pull/1217) [`b9de64e`](https://github.com/sbroenne/mcp-server-excel/commit/b9de64ec4bf2c0e8e2661bc14108c4f80c492f4f) Thanks [@sbroenne](https://github.com/sbroenne)! - Add actions to find and attach to workbooks already open in Excel without reopening them. Discovery includes workbooks in Excel processes already managed by this host and identifies workbooks with existing sessions. Newly attached workbooks keep their AutoSave setting, report it to the user, and remain open when the service shuts down. Shutdown closes only workbooks ExcelMcp opened; it leaves Excel running when other workbooks remain and never automatically terminates Excel when the host exits.
+
+- [#1223](https://github.com/sbroenne/mcp-server-excel/pull/1223) [`f99b5f8`](https://github.com/sbroenne/mcp-server-excel/commit/f99b5f8ffc68eb2932270dbdea3325afbe09c1d4) Thanks [@sbroenne](https://github.com/sbroenne)! - The excelcli banner now says "Automate Microsoft Excel from the command line" instead of naming an internal component.
+
+- [#1221](https://github.com/sbroenne/mcp-server-excel/pull/1221) [`b56d370`](https://github.com/sbroenne/mcp-server-excel/commit/b56d37033fbdaa51cf61a27848b2cc0f5dd5c546) Thanks [@sbroenne](https://github.com/sbroenne)! - Range search options are optional. CLI users can request help for a single action, and range-format and filter guidance now clarifies input formats.
+
+- [#1221](https://github.com/sbroenne/mcp-server-excel/pull/1221) [`b56d370`](https://github.com/sbroenne/mcp-server-excel/commit/b56d37033fbdaa51cf61a27848b2cc0f5dd5c546) Thanks [@sbroenne](https://github.com/sbroenne)! - PivotTable creation from ranges and the Data Model waits up to five minutes for Excel; a timeout does not cancel Excel work or roll back workbook changes. Duplicate names on the destination sheet are reported before creation. DAX evaluation includes engine details when Excel provides them, and measure listings explain where measures are stored.
+
+- [#1216](https://github.com/sbroenne/mcp-server-excel/pull/1216) [`4a223c3`](https://github.com/sbroenne/mcp-server-excel/commit/4a223c3e29587ff6921290e7b250a49add2d5327) Thanks [@sbroenne](https://github.com/sbroenne)! - Keep batch commands that do not use an existing workbook session independent of that workbook. Opening or creating another workbook no longer blocks, or is blocked by, work on the batch's current workbook.
+
+- [#1215](https://github.com/sbroenne/mcp-server-excel/pull/1215) [`a9718a9`](https://github.com/sbroenne/mcp-server-excel/commit/a9718a9e61f0ffd366815bdff6844a7be424af67) Thanks [@sbroenne](https://github.com/sbroenne)! - Keep the CLI service available when requests pile up behind a busy workbook. Repeated requests to the same busy session are rejected promptly, while health checks and work on other sessions remain available. The service no longer shuts down automatically when idle; use `service stop` to stop it.
+
+- [#1214](https://github.com/sbroenne/mcp-server-excel/pull/1214) [`0b1688a`](https://github.com/sbroenne/mcp-server-excel/commit/0b1688ae9748c130bbdc02e45eefd57007fa4619) Thanks [@sbroenne](https://github.com/sbroenne)! - Creating, updating, and deleting Data Model relationships now releases temporary Excel objects even when inspection fails. Threaded-comment operations also release the selected cell if validation fails. These fixes reduce the risk of Excel remaining open after a workbook is closed.
+
+## [2.5.0] - 2026-10-19
+
+### Minor Changes
+
+- [#1188](https://github.com/sbroenne/mcp-server-excel/pull/1188) [`2f584fc`](https://github.com/sbroenne/mcp-server-excel/commit/2f584fcb126c01eb037b9ac7aa1490cecdd8c971) Thanks [@sbroenne](https://github.com/sbroenne)! - Slicer connections can now include Data Model PivotTables with separate caches when they use the same workbook Data Model connection. Regular PivotTables still need to share a PivotCache.
+
+- [#1192](https://github.com/sbroenne/mcp-server-excel/pull/1192) [`70c4ded`](https://github.com/sbroenne/mcp-server-excel/commit/70c4ded99c8a35d8bf13d47661162c8b7d11312d) Thanks [@sbroenne](https://github.com/sbroenne)! - Power Query loads and refreshes now return elapsed time and verified worksheet/model row counts, with clearer guidance for unsupported authentication and Analysis Services cultures. Confirmed blocking dialogs automatically show Excel and include readable dialog text in session status and timeout errors; dialog types are not identified and dialogs are not answered. Standalone window show/hide uses the same responsive visibility control.
+
+- [#1155](https://github.com/sbroenne/mcp-server-excel/pull/1155) [`3633718`](https://github.com/sbroenne/mcp-server-excel/commit/3633718f4078af982ae7b758a0351e5079dc3154) Thanks [@sbroenne](https://github.com/sbroenne)! - Expose the workbook-level Power Query privacy setting through CLI and MCP, and include guidance for recovering from Formula.Firewall errors.
+
+### Patch Changes
+
+- [#1178](https://github.com/sbroenne/mcp-server-excel/pull/1178) [`6d47af1`](https://github.com/sbroenne/mcp-server-excel/commit/6d47af1ec57296663957ebc9ad15db28f5eda38a) Thanks [@sbroenne](https://github.com/sbroenne)! - The GitHub release now includes native ARM64 standalone ZIP downloads for both the MCP Server and CLI.
+
+- [#1174](https://github.com/sbroenne/mcp-server-excel/pull/1174) [`5bad8d7`](https://github.com/sbroenne/mcp-server-excel/commit/5bad8d794b00ce212552ccb31d559688339d1521) Thanks [@sbroenne](https://github.com/sbroenne)! - PivotTable filters now work on OLAP/Data Model row and column fields, including caption, value, and top/bottom filters. Date filters are also supported when Excel and the provider recognize the source date level. Value filters and sorting accept either the displayed measure caption or its `[Measures]` name. Filter commands accept placed hierarchy and level names, including the level names returned by filter reads. Semantic snapshots report member-property filter criteria as unavailable instead of claiming complete filter state.
+
+- [#1186](https://github.com/sbroenne/mcp-server-excel/pull/1186) [`4fb6d8c`](https://github.com/sbroenne/mcp-server-excel/commit/4fb6d8ce24ac68a87205e2f23eed1d60f3907297) Thanks [@sbroenne](https://github.com/sbroenne)! - Add general settings actions to inspect and explicitly change the current Windows user's global native-query approval requirement.
+
+- [#1198](https://github.com/sbroenne/mcp-server-excel/pull/1198) [`f5a1c03`](https://github.com/sbroenne/mcp-server-excel/commit/f5a1c03ba0a765a889ab432956780c77115a7dce) Thanks [@sbroenne](https://github.com/sbroenne)! - Improve Excel cleanup after reading Data Model tables or creating or updating measures, including failed changes. Read-only workbook checks no longer try to save during shutdown; after Save As creates a writable workbook, later edits are saved normally. Excel has more time to finish closing naturally.
+
+  `excelcli service stop` now waits for the shutdown reply until cancelled instead of giving up after one minute. Excel's own save and shutdown time limits still apply.
+
+- [#1187](https://github.com/sbroenne/mcp-server-excel/pull/1187) [`c73c877`](https://github.com/sbroenne/mcp-server-excel/commit/c73c8775bf21c71bc115c3afa5e0a25fbca76f0f) Thanks [@sbroenne](https://github.com/sbroenne)! - Session listings now identify a pending native database query approval and explain that the refresh remains pending until the user responds in Excel.
+
+- [#1158](https://github.com/sbroenne/mcp-server-excel/pull/1158) [`9b6e5bb`](https://github.com/sbroenne/mcp-server-excel/commit/9b6e5bbd3d212f85dfd55cfb4c8e9dc727a04999) Thanks [@sbroenne](https://github.com/sbroenne)! - Clarify that Excel's global privacy option may override the workbook's Power Query privacy setting.
+
+- [#1170](https://github.com/sbroenne/mcp-server-excel/pull/1170) [`4540f1c`](https://github.com/sbroenne/mcp-server-excel/commit/4540f1ca73c220a64bf8fbaca816241b552514da) Thanks [@sbroenne](https://github.com/sbroenne)! - Correct Data Model column-type labels in `datamodel list-columns` and `datamodel read-table` for both the CLI and MCP. Numeric columns are no longer mislabeled as small integers, and text, date, and Boolean columns receive accurate labels. Values and loading behavior are unchanged.
+
+- [#1191](https://github.com/sbroenne/mcp-server-excel/pull/1191) [`b7086a1`](https://github.com/sbroenne/mcp-server-excel/commit/b7086a11bcc46a843c014ff4168ff8adee35789b) Thanks [@sbroenne](https://github.com/sbroenne)! - External OLAP member searches now pass the provider's level count through as `totalCount` and no longer return a calculated `omittedCount`, which could be wrong when the provider's count is approximate. Use the continuation token to know whether more members remain, in both MCP and the CLI.
+
+- [#1175](https://github.com/sbroenne/mcp-server-excel/pull/1175) [`5bdaa75`](https://github.com/sbroenne/mcp-server-excel/commit/5bdaa753baa0c29cc2c35d57692be9b711f65650) Thanks [@sbroenne](https://github.com/sbroenne)! - `pivottablefield set-field-format` now applies numeric and custom currency
+  formats correctly on non-US locales without changing the shared Data Model
+  measure. It returns the selected value field's displayed text, including in
+  PivotTables with multiple measures. OLAP measures can also be selected by their
+  exact caption.
+
+- [#1160](https://github.com/sbroenne/mcp-server-excel/pull/1160) [`555fa32`](https://github.com/sbroenne/mcp-server-excel/commit/555fa325bbf8f1b30f21afb40e98ca663082f067) Thanks [@sbroenne](https://github.com/sbroenne)! - Keep usage reporting off the critical path for CLI commands and MCP startup, requests, and shutdown. The existing CLI background service sends operation telemetry after short-lived clients exit, without client-side setup or exit waits. CLI reports measure service execution; commands that never reach the service are not reported. Pending reports may still be lost when the service or MCP Server exits.
+
+- [#1190](https://github.com/sbroenne/mcp-server-excel/pull/1190) [`582354b`](https://github.com/sbroenne/mcp-server-excel/commit/582354b07536d7e2ea061834777f4f3116da3a01) Thanks [@sbroenne](https://github.com/sbroenne)! - Keep Excel workbooks and unsaved changes open when a wait expires or the caller cancels. Reveal the affected Excel window when possible, report pending work and late outcomes, and allow the same session to be reused once Excel is ready. Add save-in-place through CLI `session save` and MCP `file` action `save`, and give data loads and model refreshes a 30-minute default wait.
+
+- [#1177](https://github.com/sbroenne/mcp-server-excel/pull/1177) [`70eadd1`](https://github.com/sbroenne/mcp-server-excel/commit/70eadd19fdcdb72c0881135166c27e0aa771bb4c) Thanks [@sbroenne](https://github.com/sbroenne)! - Report unexpected Excel errors during optional property reads instead of silently returning missing data. Failed results now remain failures even if success was set earlier, consistently through the MCP Server and `excelcli`.
+
+- [#1161](https://github.com/sbroenne/mcp-server-excel/pull/1161) [`75b1fe2`](https://github.com/sbroenne/mcp-server-excel/commit/75b1fe29c8c8544b866606199ed6d00d3dbab507) Thanks [@sbroenne](https://github.com/sbroenne)! - `excelcli service status` and `excelcli session list` now report a stopped service promptly instead of waiting two seconds, while continuing to wait for a service that is starting.
+
+- [#1199](https://github.com/sbroenne/mcp-server-excel/pull/1199) [`b97d57c`](https://github.com/sbroenne/mcp-server-excel/commit/b97d57cb9c85df3471709bd1a200df125b22e53b) Thanks [@sbroenne](https://github.com/sbroenne)! - Window arrangement now verifies the requested layout and reports whether Windows brought Excel to the foreground. A focus refusal no longer turns a successful placement into an error.
+
+- [#1177](https://github.com/sbroenne/mcp-server-excel/pull/1177) [`70eadd1`](https://github.com/sbroenne/mcp-server-excel/commit/70eadd19fdcdb72c0881135166c27e0aa771bb4c) Thanks [@sbroenne](https://github.com/sbroenne)! - Document-property reads now report unreadable built-in values through `valueAvailable` and `valueError` instead of failing the entire listing. Property names, types, and scopes remain available, and a failed value read is not mistaken for proof that the value is undefined. Other unexpected native failures still fail the command.
+
+- [#1188](https://github.com/sbroenne/mcp-server-excel/pull/1188) [`2f584fc`](https://github.com/sbroenne/mcp-server-excel/commit/2f584fcb126c01eb037b9ac7aa1490cecdd8c971) Thanks [@sbroenne](https://github.com/sbroenne)! - When an Excel operation times out with a confirmed blocking dialog, report that Excel was waiting for input and include its readable title and message labels automatically for troubleshooting. Unavailable or partial text is marked; input values are not read and the dialog is not answered. Timeout recovery retains the session and unsaved workbook without saving, closing, or rolling back the operation.
+
+- [#1177](https://github.com/sbroenne/mcp-server-excel/pull/1177) [`70eadd1`](https://github.com/sbroenne/mcp-server-excel/commit/70eadd19fdcdb72c0881135166c27e0aa771bb4c) Thanks [@sbroenne](https://github.com/sbroenne)! - The VS Code extension, CLI plugin PowerShell wrapper, and repository scripts now require PowerShell 7.4 or later instead of Windows PowerShell 5.1. The extension explains how to install or upgrade PowerShell when needed, and the CLI wrapper preserves quoted JSON and other arguments using native argument handling.
+
+- [#1180](https://github.com/sbroenne/mcp-server-excel/pull/1180) [`4d0de2b`](https://github.com/sbroenne/mcp-server-excel/commit/4d0de2b2533cd7cf917b608b0cb57837eb225e51) Thanks [@sbroenne](https://github.com/sbroenne)! - Add Power Query tracing controls, trace-file summaries, and refresh trace output for Excel CLI and MCP.
+
 ## [2.4.1] - 2026-10-13
 
 ### Patch Changes

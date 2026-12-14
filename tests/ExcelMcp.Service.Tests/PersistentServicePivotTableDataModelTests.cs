@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Sbroenne.ExcelMcp.Core.Models;
 using Sbroenne.ExcelMcp.ComInterop;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -26,6 +27,68 @@ public class PersistentServicePivotTableDataModelTests(
     private static readonly string[] CustomerNames = ["Acme Corp", "Beta Inc", "Delta Co", "Epsilon Ltd", "Gamma LLC"];
     private readonly IPersistentPivotTableCommands _pivotCommands =
         fixture.CreateCommands<IPersistentPivotTableCommands>();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShareExistingCache_UsesExcelForDataModelCompatibility(bool modelIsMoved)
+    {
+        var batch = _fixture.BatchToken;
+        var sheet = _fixture.CreateTestSheet(batch);
+        RequireSuccess(_commands.SetValues(batch, sheet, "A1:B3",
+            [["Region", "Sales"], ["North", 100], ["South", 200]]));
+        RequireSuccess(_pivotCommands.CreateFromRange(batch, sheet, "A1:B3", sheet, "D1", "WorksheetPivot"));
+        RequireSuccess(_pivotCommands.AddValueField(batch, "WorksheetPivot", "Sales"));
+        RequireSuccess(_pivotCommands.CreateFromDataModel(batch, "SalesTable", sheet, "H1", "ModelPivot"));
+        RequireSuccess(_pivotCommands.AddValueField(batch, "ModelPivot", "[Measures].[Total Sales]"));
+        RequireSuccess(_pivotCommands.Refresh(batch, "ModelPivot"));
+        string movedName = modelIsMoved ? "ModelPivot" : "WorksheetPivot";
+        string targetName = modelIsMoved ? "WorksheetPivot" : "ModelPivot";
+        var before = RequireSuccess(_pivotCommands.List(batch)).PivotTables;
+        int previousIndex = Assert.Single(before, pivot => pivot.Name == movedName).CacheIndex;
+        int targetIndex = Assert.Single(before, pivot => pivot.Name == targetName).CacheIndex;
+        Assert.NotEqual(previousIndex, targetIndex);
+
+        ServiceResponse? response = null;
+        var error = Record.Exception(() => response = _fixture.Send("pivottable.share-cache", new
+        {
+            sheetName = sheet,
+            pivotTableName = movedName,
+            shareCacheWith = targetName,
+            shareCacheWithSheet = sheet
+        }));
+        var after = RequireSuccess(_pivotCommands.List(batch)).PivotTables;
+        int actualIndex = Assert.Single(after, pivot => pivot.Name == movedName).CacheIndex;
+        int actualTargetIndex = Assert.Single(after, pivot => pivot.Name == targetName).CacheIndex;
+
+        if (error is null)
+        {
+            using var result = JsonDocument.Parse(Assert.IsType<string>(response!.Result));
+            Assert.True(result.RootElement.GetProperty("changed").GetBoolean());
+            Assert.Equal(previousIndex, result.RootElement.GetProperty("previousCacheIndex").GetInt32());
+            Assert.Equal(actualIndex, result.RootElement.GetProperty("cacheIndex").GetInt32());
+            Assert.Equal(actualTargetIndex, result.RootElement.GetProperty("targetCacheIndex").GetInt32());
+            Assert.Equal(actualTargetIndex, actualIndex);
+            return;
+        }
+
+        string errorMessage = error.Message;
+        const string marker = "Actual partial state: ";
+        int stateStart = errorMessage.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(stateStart >= 0, errorMessage);
+        const string innerMarker = "; inner=";
+        int stateEnd = errorMessage.IndexOf(innerMarker, stateStart + marker.Length, StringComparison.Ordinal);
+        Assert.True(stateEnd > stateStart, errorMessage);
+        string innerError = errorMessage[(stateEnd + innerMarker.Length)..];
+        int nativeCode = innerError.LastIndexOf(" [COM: 0x", StringComparison.Ordinal);
+        Assert.True(nativeCode > 0, errorMessage);
+        Assert.Matches(@" \[COM: 0x[0-9A-F]{8}\]$", innerError);
+        Assert.Contains(innerError[..nativeCode], errorMessage[..stateStart], StringComparison.Ordinal);
+        using var state = JsonDocument.Parse(errorMessage[(stateStart + marker.Length)..stateEnd]);
+        Assert.False(state.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal(actualIndex, state.RootElement.GetProperty("cacheIndex").GetInt32());
+        Assert.Equal(actualTargetIndex, state.RootElement.GetProperty("targetCacheIndex").GetInt32());
+    }
 
     [Theory]
     [InlineData(false)]
@@ -124,6 +187,59 @@ public class PersistentServicePivotTableDataModelTests(
             "[Measures].[Total Sales]", AggregationFunction.Sum, "Sales"));
         RequireSuccess(_pivotCommands.Refresh(_fixture.BatchToken, result.PivotTableName, null));
         AssertNativeData(sheet, result.PivotTableName, 2455);
+    }
+
+    [Fact]
+    public void CreateFromDataModel_DuplicateNameReportsExistingPivotAndPreservesIt()
+    {
+        var batch = _fixture.BatchToken;
+        var sheet = _fixture.CreateTestSheet(batch);
+        var pivotName = $"DuplicatePivot{Guid.NewGuid():N}";
+        RequireSuccess(_pivotCommands.CreateFromDataModel(batch, "SalesTable", sheet, "H1", pivotName));
+        var before = RequireSuccess(_pivotCommands.List(batch)).PivotTables
+            .Select(pivot => (pivot.SheetName, pivot.Name, pivot.CacheIndex))
+            .ToArray();
+        var original = Assert.Single(before, pivot => pivot.Name == pivotName);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            _pivotCommands.CreateFromDataModel(batch, "SalesTable", sheet, "P1", pivotName));
+
+        Assert.Contains($"PivotTable '{pivotName}' already exists", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"sheet '{sheet}'", exception.Message, StringComparison.Ordinal);
+        var after = RequireSuccess(_pivotCommands.List(batch)).PivotTables
+            .Select(pivot => (pivot.SheetName, pivot.Name, pivot.CacheIndex))
+            .ToArray();
+        Assert.Equal(before, after);
+        var retained = Assert.Single(after, pivot => pivot.Name == pivotName);
+        Assert.Equal(sheet, retained.SheetName);
+        Assert.Equal(original.CacheIndex, retained.CacheIndex);
+        var retainedRead = RequireSuccess(_pivotCommands.Read(batch, pivotName, sheet));
+        Assert.Equal(original.CacheIndex, retainedRead.PivotTable.CacheIndex);
+    }
+
+    [Fact]
+    public void CreateFromDataModel_AllowsSameNameOnDifferentWorksheets()
+    {
+        var batch = _fixture.BatchToken;
+        var firstSheet = _fixture.CreateTestSheet(batch);
+        var secondSheet = _fixture.CreateTestSheet(batch);
+        var pivotName = $"RepeatedPivot{Guid.NewGuid():N}";
+
+        RequireSuccess(_pivotCommands.CreateFromDataModel(
+            batch, "SalesTable", firstSheet, "H1", pivotName));
+        var secondResult = _pivotCommands.CreateFromDataModel(
+            batch, "SalesTable", secondSheet, "H1", pivotName);
+
+        RequireSuccess(secondResult);
+        Assert.Equal(pivotName, secondResult.PivotTableName);
+        var matchingPivots = RequireSuccess(_pivotCommands.List(batch)).PivotTables
+            .Where(pivot => pivot.Name == pivotName)
+            .ToArray();
+        Assert.Equal(2, matchingPivots.Length);
+        Assert.Contains(matchingPivots, pivot => pivot.SheetName == firstSheet);
+        Assert.Contains(matchingPivots, pivot => pivot.SheetName == secondSheet);
+        Assert.True(RequireSuccess(_pivotCommands.Read(batch, pivotName, firstSheet)).Success);
+        Assert.True(RequireSuccess(_pivotCommands.Read(batch, pivotName, secondSheet)).Success);
     }
 
     /// <summary>
@@ -245,7 +361,7 @@ public class PersistentServicePivotTableDataModelTests(
                 cache = pivot.PivotCache();
                 Assert.True(cache.OLAP);
                 data = pivot.DataBodyRange;
-                Assert.Equal(expected, Convert.ToDouble(data.Value2,
+                Assert.Equal(expected, Convert.ToDouble(((object)data.Value2),
                     System.Globalization.CultureInfo.InvariantCulture), 8);
             }
             finally

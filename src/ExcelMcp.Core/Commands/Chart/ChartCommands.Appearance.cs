@@ -1,5 +1,6 @@
-using System.Runtime.InteropServices;
 using Excel = Microsoft.Office.Interop.Excel;
+using Office = Microsoft.Office.Core;
+using System.Runtime.InteropServices;
 using Sbroenne.ExcelMcp.ComInterop;
 using Sbroenne.ExcelMcp.ComInterop.Session;
 using Sbroenne.ExcelMcp.Core.Models;
@@ -26,7 +27,7 @@ public partial class ChartCommands
             try
             {
                 // Set chart type (works for both Regular and PivotCharts)
-                findResult.Chart.ChartType = (int)chartType;
+                findResult.Chart.ChartType = (Excel.XlChartType)chartType;
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Void operation completed
             }
@@ -39,8 +40,19 @@ public partial class ChartCommands
     }
 
     /// <inheritdoc />
-    public OperationResult SetTitle(IExcelBatch batch, string chartName, string title)
+    public OperationResult SetTitle(IExcelBatch batch, string chartName, string title,
+        double? left = null, double? top = null, ChartTitleAlignment? alignment = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chartName);
+        ArgumentNullException.ThrowIfNull(title);
+        if (left.HasValue && !double.IsFinite(left.Value))
+            throw new ArgumentOutOfRangeException(nameof(left), "Title position must be finite.");
+        if (top.HasValue && !double.IsFinite(top.Value))
+            throw new ArgumentOutOfRangeException(nameof(top), "Title position must be finite.");
+        if (alignment.HasValue && !Enum.IsDefined(alignment.Value))
+            throw new ArgumentOutOfRangeException(nameof(alignment));
+        if (title.Length == 0 && (left.HasValue || top.HasValue || alignment.HasValue))
+            throw new ArgumentException("Position and alignment cannot be set when hiding the title.", nameof(title));
         return batch.Execute((ctx, ct) =>
         {
             // Find chart by name
@@ -50,6 +62,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
+            Excel.ChartTitle? chartTitle = null;
+            Excel.ChartFormat? format = null;
+            Excel.TextFrame2? frame = null;
+            Office.TextRange2? text = null;
+            Office.ParagraphFormat2? paragraph = null;
+            var step = "setting title visibility";
+            var applied = new List<string>();
             try
             {
                 // Set title (empty string hides title)
@@ -60,15 +79,94 @@ public partial class ChartCommands
                 else
                 {
                     findResult.Chart.HasTitle = true;
-                    findResult.Chart.ChartTitle.Text = title;
+                    applied.Add("title visibility");
+                    chartTitle = findResult.Chart.ChartTitle;
+                    step = "setting title text";
+                    chartTitle.Text = title;
+                    applied.Add("title text");
+                    // Assigning Position can crash Data Model PivotCharts; use the coordinate setters directly.
+                    if (left.HasValue)
+                    {
+                        step = "setting title left";
+                        chartTitle.Left = left.Value;
+                        applied.Add("left");
+                    }
+                    if (top.HasValue)
+                    {
+                        step = "setting title top";
+                        chartTitle.Top = top.Value;
+                        applied.Add("top");
+                    }
+                    if (alignment.HasValue)
+                    {
+                        step = "setting title alignment";
+                        format = chartTitle.Format;
+                        frame = format.TextFrame2;
+                        text = frame.TextRange;
+                        paragraph = text.ParagraphFormat;
+                        paragraph.Alignment = (Office.MsoParagraphAlignment)alignment.Value;
+                        applied.Add("alignment");
+                    }
                 }
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Void operation completed
             }
+            catch (COMException ex)
+            {
+                throw new InvalidOperationException(
+                    $"Chart '{chartName}': Excel failed while {step}. " +
+                    $"Applied settings: {string.Join(", ", applied)}. The failing setting may also have changed; no rollback was attempted. {ex.Message}", ex);
+            }
             finally
             {
+                ComUtilities.Release(ref paragraph);
+                ComUtilities.Release(ref text);
+                ComUtilities.Release(ref frame);
+                ComUtilities.Release(ref format);
+                ComUtilities.Release(ref chartTitle);
                 if (findResult.Shape != null) ComUtilities.Release(ref findResult.Shape!);
                 if (findResult.Chart != null) ComUtilities.Release(ref findResult.Chart!);
+            }
+        });
+    }
+
+    /// <inheritdoc />
+    public OperationResult SetAxisFormat(IExcelBatch batch, string chartName, ChartAxisType axis,
+        string? lineColor = null, double? lineWeight = null, bool? lineVisible = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chartName);
+        var (axisType, axisGroup) = MapAxisType(axis);
+        ValidateMaterialFormat(null, lineWeight);
+        if (lineColor is not null) _ = FormattingHelpers.ParseColor(lineColor);
+        if (lineColor is null && lineWeight is null && lineVisible is null)
+            throw new ArgumentException("Supply at least one axis line setting.");
+        return batch.Execute((ctx, ct) =>
+        {
+            var found = FindChart(ctx.Book, chartName);
+            Excel.Axis? targetAxis = null;
+            Excel.ChartFormat? format = null;
+            try
+            {
+                var chart = found.Chart ?? throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
+                if (!(bool)(object)chart.HasAxis[axisType, axisGroup])
+                    throw new InvalidOperationException($"Chart '{chartName}' has no {axis} axis.");
+                targetAxis = (Excel.Axis)chart.Axes(axisType, axisGroup);
+                format = targetAxis.Format;
+                ApplyLineFormat(format, lineColor, lineWeight, lineVisible);
+                return new OperationResult { Success = true, Action = "set-axis-format", FilePath = batch.WorkbookPath };
+            }
+            catch (COMException ex)
+            {
+                throw new InvalidOperationException(
+                    $"Chart '{chartName}', {axis} axis: Excel failed while formatting the axis line. " +
+                    $"The line may be visible and earlier colour or weight changes may remain; no rollback was attempted. {ex.Message}", ex);
+            }
+            finally
+            {
+                ComUtilities.Release(ref format);
+                ComUtilities.Release(ref targetAxis);
+                if (found.Chart != null) ComUtilities.Release(ref found.Chart!);
+                if (found.Shape != null) ComUtilities.Release(ref found.Shape!);
             }
         });
     }
@@ -89,13 +187,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
             Excel.AxisTitle? axisTitle = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
                 var (axisType, axisGroup) = MapAxisType(axis);
                 targetAxis = axes.Item(axisType, axisGroup);
 
@@ -139,13 +237,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
-            dynamic? tickLabels = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
+            Excel.TickLabels? tickLabels = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 var (axisType, axisGroup) = MapAxisType(axis);
                 targetAxis = axes.Item(axisType, axisGroup);
@@ -155,7 +253,7 @@ public partial class ChartCommands
                 var invariantKeywords = labels.NumberFormat ?? "General";
                 var storedFormat = Sbroenne.ExcelMcp.ComInterop.Formatting.NumberFormatTranslator.ContainsNamedColor(invariantKeywords)
                     ? invariantKeywords
-                    : labels.NumberFormatLocal ?? "General";
+                    : (string?)(object?)labels.NumberFormatLocal ?? "General";
                 return ctx.FormatTranslator.TranslateFromLocale(storedFormat);
             }
             finally
@@ -185,13 +283,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
-            dynamic? tickLabels = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
+            Excel.TickLabels? tickLabels = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 var (axisType, axisGroup) = MapAxisType(axis);
                 targetAxis = axes.Item(axisType, axisGroup);
@@ -237,7 +335,7 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? legend = null;
+            Excel.Legend? legend = null;
 
             try
             {
@@ -248,7 +346,7 @@ public partial class ChartCommands
                 if (visible && legendPosition.HasValue)
                 {
                     legend = findResult.Chart.Legend;
-                    legend.Position = (int)legendPosition.Value;
+                    legend.Position = (Excel.XlLegendPosition)legendPosition.Value;
                 }
 
                 return new OperationResult { Success = true, FilePath = batch.WorkbookPath }; // Void operation completed
@@ -423,6 +521,14 @@ public partial class ChartCommands
                 {
                     series = seriesCollection.Item(i);
 
+                    if (showValue == false && showPercentage == false && showSeriesName == false &&
+                        showCategoryName == false && showBubbleSize == false)
+                    {
+                        series.HasDataLabels = false;
+                        ComUtilities.Release(ref series);
+                        continue;
+                    }
+
                     // First enable data labels if any property is being set
                     if (showValue == true || showPercentage == true || showSeriesName == true ||
                         showCategoryName == true || showBubbleSize == true)
@@ -478,13 +584,6 @@ public partial class ChartCommands
                         }
                     }
 
-                    // Disable data labels entirely if all show properties are false
-                    if (showValue == false && showPercentage == false && showSeriesName == false &&
-                        showCategoryName == false && showBubbleSize == false)
-                    {
-                        series.HasDataLabels = false;
-                    }
-
                     ComUtilities.Release(ref dataLabels!);
                     dataLabels = null;
                     ComUtilities.Release(ref series!);
@@ -520,12 +619,12 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 // Map axis type to Excel constants
                 var (axisType, axisGroup) = MapAxisType(axis);
@@ -586,12 +685,12 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 // Map axis type to Excel constants
                 var (axisType, axisGroup) = MapAxisType(axis);
@@ -648,13 +747,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? valueAxis = null;
-            dynamic? categoryAxis = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? valueAxis = null;
+            Excel.Axis? categoryAxis = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 var result = new GridlinesResult
                 {
@@ -664,27 +763,19 @@ public partial class ChartCommands
                 };
 
                 // Get value axis (type 2) gridlines
-                try
+                if (Convert.ToBoolean((object)findResult.Chart.HasAxis[2, 1], System.Globalization.CultureInfo.InvariantCulture))
                 {
-                    valueAxis = axes.Item(2); // xlValue
+                    valueAxis = axes.Item(Excel.XlAxisType.xlValue);
                     result.Gridlines.HasValueMajorGridlines = valueAxis.HasMajorGridlines;
                     result.Gridlines.HasValueMinorGridlines = valueAxis.HasMinorGridlines;
                 }
-                catch (System.Runtime.InteropServices.COMException)
-                {
-                    // Value axis may not exist for some chart types
-                }
 
                 // Get category axis (type 1) gridlines
-                try
+                if (Convert.ToBoolean((object)findResult.Chart.HasAxis[1, 1], System.Globalization.CultureInfo.InvariantCulture))
                 {
-                    categoryAxis = axes.Item(1); // xlCategory
+                    categoryAxis = axes.Item(Excel.XlAxisType.xlCategory);
                     result.Gridlines.HasCategoryMajorGridlines = categoryAxis.HasMajorGridlines;
                     result.Gridlines.HasCategoryMinorGridlines = categoryAxis.HasMinorGridlines;
-                }
-                catch (System.Runtime.InteropServices.COMException)
-                {
-                    // Category axis may not exist for some chart types
                 }
 
                 return result;
@@ -716,12 +807,12 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? axes = null;
-            dynamic? targetAxis = null;
+            Excel.Axes? axes = null;
+            Excel.Axis? targetAxis = null;
 
             try
             {
-                axes = findResult.Chart.Axes;
+                axes = (Excel.Axes)findResult.Chart.Axes();
 
                 // Map axis type to Excel constants
                 var (axisType, axisGroup) = MapAxisType(axis);
@@ -770,12 +861,12 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? seriesCollection = null;
-            dynamic? series = null;
+            Excel.SeriesCollection? seriesCollection = null;
+            Excel.Series? series = null;
 
             try
             {
-                seriesCollection = findResult.Chart.SeriesCollection();
+                seriesCollection = (Excel.SeriesCollection)findResult.Chart.SeriesCollection();
                 int seriesCount = seriesCollection.Count;
 
                 if (seriesIndex < 1 || seriesIndex > seriesCount)
@@ -787,7 +878,7 @@ public partial class ChartCommands
 
                 // Set marker style
                 if (markerStyle.HasValue)
-                    series.MarkerStyle = (int)markerStyle.Value;
+                    series.MarkerStyle = (Excel.XlMarkerStyle)markerStyle.Value;
 
                 // Set marker size (valid range: 2-72)
                 if (markerSize.HasValue)
@@ -819,10 +910,9 @@ public partial class ChartCommands
 
                 if (fillColor != null || fillTransparency.HasValue || lineColor != null || lineWeight.HasValue)
                 {
-                    dynamic? format = null;
+                    Excel.ChartFormat? format = null;
                     try
                     {
-                        // Excel PIA exposes Office chart formatting objects without typed Office.Core references.
                         format = series.Format;
                         ApplyMaterialFormat(format, fillColor, fillTransparency, lineColor, lineWeight);
                     }
@@ -849,16 +939,16 @@ public partial class ChartCommands
     /// <summary>
     /// Maps ChartAxisType to Excel axis type and axis group constants.
     /// </summary>
-    private static (int axisType, int axisGroup) MapAxisType(ChartAxisType axis)
+    private static (Excel.XlAxisType axisType, Excel.XlAxisGroup axisGroup) MapAxisType(ChartAxisType axis)
     {
         return axis switch
         {
-            ChartAxisType.Category => (1, 1),           // xlCategory, xlPrimary
-            ChartAxisType.Value => (2, 1),              // xlValue, xlPrimary
-            ChartAxisType.Primary => (1, 1),            // xlCategory, xlPrimary
-            ChartAxisType.Secondary => (2, 1),          // xlValue, xlPrimary
-            ChartAxisType.CategorySecondary => (1, 2),  // xlCategory, xlSecondary
-            ChartAxisType.ValueSecondary => (2, 2),     // xlValue, xlSecondary
+            ChartAxisType.Category => (Excel.XlAxisType.xlCategory, Excel.XlAxisGroup.xlPrimary),
+            ChartAxisType.Value => (Excel.XlAxisType.xlValue, Excel.XlAxisGroup.xlPrimary),
+            ChartAxisType.Primary => (Excel.XlAxisType.xlCategory, Excel.XlAxisGroup.xlPrimary),
+            ChartAxisType.Secondary => (Excel.XlAxisType.xlValue, Excel.XlAxisGroup.xlPrimary),
+            ChartAxisType.CategorySecondary => (Excel.XlAxisType.xlCategory, Excel.XlAxisGroup.xlSecondary),
+            ChartAxisType.ValueSecondary => (Excel.XlAxisType.xlValue, Excel.XlAxisGroup.xlSecondary),
             _ => throw new ArgumentOutOfRangeException(nameof(axis), axis, "Unsupported chart axis.")
         };
     }
@@ -898,13 +988,13 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? seriesCollection = null;
-            dynamic? series = null;
-            dynamic? trendlines = null;
+            Excel.SeriesCollection? seriesCollection = null;
+            Excel.Series? series = null;
+            Excel.Trendlines? trendlines = null;
 
             try
             {
-                seriesCollection = findResult.Chart.SeriesCollection();
+                seriesCollection = (Excel.SeriesCollection)findResult.Chart.SeriesCollection();
                 int seriesCount = seriesCollection.Count;
 
                 if (seriesIndex < 1 || seriesIndex > seriesCount)
@@ -913,7 +1003,7 @@ public partial class ChartCommands
                 }
 
                 series = seriesCollection.Item(seriesIndex);
-                trendlines = series.Trendlines();
+                trendlines = (Excel.Trendlines)series.Trendlines();
 
                 var result = new TrendlineListResult
                 {
@@ -926,34 +1016,38 @@ public partial class ChartCommands
                 int trendlineCount = trendlines.Count;
                 for (int i = 1; i <= trendlineCount; i++)
                 {
-                    dynamic? trendline = null;
+                    Excel.Trendline? trendline = null;
                     try
                     {
                         trendline = trendlines.Item(i);
                         var info = new TrendlineInfo
                         {
                             Index = i,
-                            Type = (TrendlineType)Convert.ToInt32(trendline.Type),
+                            Type = (TrendlineType)Convert.ToInt32((object)trendline.Type, System.Globalization.CultureInfo.InvariantCulture),
                             Name = trendline.Name?.ToString(),
                             DisplayEquation = trendline.DisplayEquation,
                             DisplayRSquared = trendline.DisplayRSquared
                         };
 
                         // Get forward/backward forecast periods
-                        try { info.Forward = trendline.Forward; } catch (COMException) { /* Optional COM property */ }
-                        try { info.Backward = trendline.Backward; } catch (COMException) { /* Optional COM property */ }
-                        try { info.Intercept = trendline.Intercept; } catch (COMException) { /* Optional COM property */ }
+                        if (info.Type != TrendlineType.MovingAverage)
+                        {
+                            info.Forward = trendline.Forward;
+                            info.Backward = trendline.Backward;
+                        }
+                        if (info.Type is TrendlineType.Linear or TrendlineType.Exponential or TrendlineType.Polynomial)
+                            info.Intercept = trendline.Intercept;
 
                         // Get order for polynomial trendlines
                         if (info.Type == TrendlineType.Polynomial)
                         {
-                            try { info.Order = Convert.ToInt32(trendline.Order); } catch (COMException) { /* Optional COM property */ }
+                            info.Order = Convert.ToInt32(trendline.Order);
                         }
 
                         // Get period for moving average
                         if (info.Type == TrendlineType.MovingAverage)
                         {
-                            try { info.Period = Convert.ToInt32(trendline.Period); } catch (COMException) { /* Optional COM property */ }
+                            info.Period = Convert.ToInt32(trendline.Period);
                         }
 
                         result.Trendlines.Add(info);
@@ -1011,14 +1105,14 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? seriesCollection = null;
-            dynamic? series = null;
-            dynamic? trendlines = null;
-            dynamic? newTrendline = null;
+            Excel.SeriesCollection? seriesCollection = null;
+            Excel.Series? series = null;
+            Excel.Trendlines? trendlines = null;
+            Excel.Trendline? newTrendline = null;
 
             try
             {
-                seriesCollection = findResult.Chart.SeriesCollection();
+                seriesCollection = (Excel.SeriesCollection)findResult.Chart.SeriesCollection();
                 int seriesCount = seriesCollection.Count;
 
                 if (seriesIndex < 1 || seriesIndex > seriesCount)
@@ -1027,10 +1121,10 @@ public partial class ChartCommands
                 }
 
                 series = seriesCollection.Item(seriesIndex);
-                trendlines = series.Trendlines();
+                trendlines = (Excel.Trendlines)series.Trendlines();
 
                 // Add trendline with type
-                newTrendline = trendlines.Add((int)trendlineType);
+                newTrendline = trendlines.Add((Excel.XlTrendlineType)trendlineType);
 
                 // Set optional parameters
                 if (order.HasValue && trendlineType == TrendlineType.Polynomial)
@@ -1045,12 +1139,12 @@ public partial class ChartCommands
 
                 if (forward.HasValue)
                 {
-                    newTrendline.Forward = forward.Value;
+                    newTrendline.Forward = Convert.ToInt32(forward.Value);
                 }
 
                 if (backward.HasValue)
                 {
-                    newTrendline.Backward = backward.Value;
+                    newTrendline.Backward = Convert.ToInt32(backward.Value);
                 }
 
                 if (intercept.HasValue)
@@ -1102,14 +1196,14 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? seriesCollection = null;
-            dynamic? series = null;
-            dynamic? trendlines = null;
-            dynamic? trendline = null;
+            Excel.SeriesCollection? seriesCollection = null;
+            Excel.Series? series = null;
+            Excel.Trendlines? trendlines = null;
+            Excel.Trendline? trendline = null;
 
             try
             {
-                seriesCollection = findResult.Chart.SeriesCollection();
+                seriesCollection = (Excel.SeriesCollection)findResult.Chart.SeriesCollection();
                 int seriesCount = seriesCollection.Count;
 
                 if (seriesIndex < 1 || seriesIndex > seriesCount)
@@ -1118,7 +1212,7 @@ public partial class ChartCommands
                 }
 
                 series = seriesCollection.Item(seriesIndex);
-                trendlines = series.Trendlines();
+                trendlines = (Excel.Trendlines)series.Trendlines();
                 int trendlineCount = trendlines.Count;
 
                 if (trendlineIndex < 1 || trendlineIndex > trendlineCount)
@@ -1164,14 +1258,14 @@ public partial class ChartCommands
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? seriesCollection = null;
-            dynamic? series = null;
-            dynamic? trendlines = null;
-            dynamic? trendline = null;
+            Excel.SeriesCollection? seriesCollection = null;
+            Excel.Series? series = null;
+            Excel.Trendlines? trendlines = null;
+            Excel.Trendline? trendline = null;
 
             try
             {
-                seriesCollection = findResult.Chart.SeriesCollection();
+                seriesCollection = (Excel.SeriesCollection)findResult.Chart.SeriesCollection();
                 int seriesCount = seriesCollection.Count;
 
                 if (seriesIndex < 1 || seriesIndex > seriesCount)
@@ -1180,7 +1274,7 @@ public partial class ChartCommands
                 }
 
                 series = seriesCollection.Item(seriesIndex);
-                trendlines = series.Trendlines();
+                trendlines = (Excel.Trendlines)series.Trendlines();
                 int trendlineCount = trendlines.Count;
 
                 if (trendlineIndex < 1 || trendlineIndex > trendlineCount)
@@ -1193,12 +1287,12 @@ public partial class ChartCommands
                 // Update optional parameters
                 if (forward.HasValue)
                 {
-                    trendline.Forward = forward.Value;
+                    trendline.Forward = Convert.ToInt32(forward.Value);
                 }
 
                 if (backward.HasValue)
                 {
-                    trendline.Backward = backward.Value;
+                    trendline.Backward = Convert.ToInt32(backward.Value);
                 }
 
                 if (intercept.HasValue)
@@ -1242,31 +1336,31 @@ public partial class ChartCommands
         {
             // Find chart by name
             var findResult = FindChart(ctx.Book, chartName);
-            if (findResult.Chart == null)
+            if (findResult.Chart is null || findResult.Shape is null)
             {
                 throw new InvalidOperationException($"Chart '{chartName}' not found in workbook.");
             }
 
-            dynamic? worksheet = null;
-            dynamic? range = null;
+            Excel.Worksheet? worksheet = null;
+            Excel.Range? range = null;
 
             try
             {
                 // Get the target range
-                worksheet = ctx.Book.Worksheets[sheetName];
+                worksheet = Utilities.WorksheetLookup.Get(ctx.Book, sheetName);
                 range = worksheet.Range[rangeAddress];
 
                 // Get range geometry
-                double left = Convert.ToDouble(range.Left);
-                double top = Convert.ToDouble(range.Top);
-                double width = Convert.ToDouble(range.Width);
-                double height = Convert.ToDouble(range.Height);
+                double left = Convert.ToDouble((object)range.Left, System.Globalization.CultureInfo.InvariantCulture);
+                double top = Convert.ToDouble((object)range.Top, System.Globalization.CultureInfo.InvariantCulture);
+                double width = Convert.ToDouble((object)range.Width, System.Globalization.CultureInfo.InvariantCulture);
+                double height = Convert.ToDouble((object)range.Height, System.Globalization.CultureInfo.InvariantCulture);
 
                 // Apply to chart shape
-                findResult.Shape.Left = left;
-                findResult.Shape.Top = top;
-                findResult.Shape.Width = width;
-                findResult.Shape.Height = height;
+                findResult.Shape.Left = (float)left;
+                findResult.Shape.Top = (float)top;
+                findResult.Shape.Width = (float)width;
+                findResult.Shape.Height = (float)height;
 
                 // Collision detection after repositioning
                 var warnings = ChartPositionHelpers.DetectCollisions(

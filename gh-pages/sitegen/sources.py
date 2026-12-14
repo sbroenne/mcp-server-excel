@@ -28,8 +28,7 @@ DOCS_DIR = GH_PAGES / "docs"
 # includes in the wrapper pages resolve here unchanged.
 GEN_DIR = GH_PAGES / "_generated"
 
-# The single generated count file every count consumer reads; see
-# scripts/check-doc-counts.ps1.
+# Reviewed count metadata, checked against compiled contracts by EXL030.
 DOC_COUNTS = "doc-counts.json"
 
 
@@ -62,7 +61,7 @@ def _feature(output: str, source: str, url: str, title: str) -> Page:
 
 
 # Canonical documentation references (docs/reference/<name>.md ->
-# /reference/<slug>/). Only report formatting is also packaged as a skill
+# /reference/<slug>/). Report formatting remains optional documentation, not a packaged skill
 # reference.
 _REFERENCE_PAGES = {
     "workflows.md": "skills-workflows.md",

@@ -38,7 +38,7 @@ public sealed class IncrementalBatchTests
             input.Send(invalidLine);
             using var failed = JsonDocument.Parse(await output.NextLineAsync());
             Assert.False(failed.RootElement.GetProperty("success").GetBoolean());
-            Assert.False(string.IsNullOrWhiteSpace(failed.RootElement.GetProperty("errorMessage").GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(failed.RootElement.GetProperty("error").GetProperty("message").GetString()));
             Assert.Equal(0, factory.ConnectionCount);
             Assert.False(invocation.IsCompleted);
 
@@ -46,7 +46,7 @@ public sealed class IncrementalBatchTests
             using var valid = JsonDocument.Parse(await output.NextLineAsync());
             Assert.True(valid.RootElement.GetProperty("success").GetBoolean());
             Assert.Equal(1, valid.RootElement.GetProperty("index").GetInt32());
-            Assert.Equal(123, valid.RootElement.GetProperty("result").GetProperty("marker").GetInt32());
+            Assert.Equal(123, valid.RootElement.GetProperty("data").GetProperty("marker").GetInt32());
             input.Complete();
             Assert.Equal(1, await invocation.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Single(factory.Requests);
@@ -101,8 +101,8 @@ public sealed class IncrementalBatchTests
         Assert.Equal(count, calls);
         using var failed = JsonDocument.Parse(lines[0]);
         Assert.False(failed.RootElement.GetProperty("success").GetBoolean());
-        Assert.Equal("Occupied cell", failed.RootElement.GetProperty("errorMessage").GetString());
-        Assert.False(failed.RootElement.GetProperty("result").GetProperty("success").GetBoolean());
+        Assert.Equal("Occupied cell", failed.RootElement.GetProperty("error").GetProperty("message").GetString());
+        Assert.False(failed.RootElement.TryGetProperty("data", out _));
     }
 
     [Theory]
@@ -197,14 +197,15 @@ public sealed class IncrementalBatchTests
         using var output = JsonDocument.Parse(result.Stdout);
         var root = output.RootElement;
         Assert.False(root.GetProperty("success").GetBoolean());
-        Assert.Equal("Workbook is busy", root.GetProperty("errorMessage").GetString());
-        Assert.Equal("ExcelBusy", root.GetProperty("errorCategory").GetString());
-        Assert.Equal("COMException", root.GetProperty("exceptionType").GetString());
-        Assert.Equal("0x800AC472", root.GetProperty("hresult").GetString());
-        Assert.Equal("Operation rejected", root.GetProperty("innerError").GetString());
+        var error = root.GetProperty("error");
+        Assert.Equal("Workbook is busy", error.GetProperty("message").GetString());
+        Assert.Equal("ExcelBusy", error.GetProperty("category").GetString());
+        Assert.Equal("COMException", error.GetProperty("exceptionType").GetString());
+        Assert.Equal("0x800AC472", error.GetProperty("hresult").GetString());
+        Assert.Equal("Operation rejected", error.GetProperty("innerError").GetString());
         Assert.Equal(2, root.GetProperty("partialState").GetProperty("completed").GetInt32());
         Assert.Equal(1, root.GetProperty("partialState").GetProperty("remaining").GetInt32());
-        Assert.False(root.TryGetProperty("error", out _));
+        Assert.False(root.TryGetProperty("errorMessage", out _));
     }
 
     [Theory]
@@ -230,7 +231,8 @@ public sealed class IncrementalBatchTests
         Assert.Single(factory.Requests);
         Assert.True(factory.Disposed);
         Assert.Equal(string.Empty, output.ToString());
-        Assert.Equal(string.Empty, error.ToString());
+        Assert.Contains("diag.ping started.", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("diag.ping completed.", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -250,7 +252,7 @@ public sealed class IncrementalBatchTests
             Assert.Equal(0, failed.RootElement.GetProperty("index").GetInt32());
             Assert.Equal("diag.ping", failed.RootElement.GetProperty("command").GetString());
             Assert.False(failed.RootElement.GetProperty("success").GetBoolean());
-            Assert.Contains("Daemon did not become ready", failed.RootElement.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
+            Assert.Contains("Daemon did not become ready", failed.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
             Assert.False(invocation.IsCompleted);
             Assert.Empty(factory.Requests);
 
@@ -258,7 +260,7 @@ public sealed class IncrementalBatchTests
             using var retried = JsonDocument.Parse(await output.NextLineAsync());
             Assert.Equal(1, retried.RootElement.GetProperty("index").GetInt32());
             Assert.True(retried.RootElement.GetProperty("success").GetBoolean());
-            Assert.Equal(456, retried.RootElement.GetProperty("result").GetProperty("marker").GetInt32());
+            Assert.Equal(456, retried.RootElement.GetProperty("data").GetProperty("marker").GetInt32());
             Assert.Equal(2, factory.ConnectionCount);
             Assert.Single(factory.Requests);
 
@@ -315,7 +317,7 @@ public sealed class IncrementalBatchTests
     }
 
     [Fact]
-    public async Task Stream_CommunicationFailure_IsReported_AndClientIsDisposed()
+    public async Task Stream_UnknownCommunicationFailure_IsReported_StopsAndDisposesClient()
     {
         using var input = new StringReader("{\"command\":\"diag.ping\"}\n{\"command\":\"diag.ping\"}\n");
         using var output = new StringWriter();
@@ -323,14 +325,13 @@ public sealed class IncrementalBatchTests
         var factory = new RecordingFactory(_ => throw new IOException("Connection lost"));
         var runtime = new CliCommandRuntime(factory, input, output, error, isOutputRedirected: true);
         Assert.Equal(1, await Program.RunAsync(["--quiet", "batch", "--stream"], runtime));
-        Assert.Equal(2, factory.Requests.Count);
+        Assert.Single(factory.Requests);
         Assert.True(factory.Disposed);
-        foreach (var line in output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            using var result = JsonDocument.Parse(line);
-            Assert.False(result.RootElement.GetProperty("success").GetBoolean());
-            Assert.Contains("Connection lost", result.RootElement.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
-        }
+        var line = Assert.Single(output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        using var result = JsonDocument.Parse(line);
+        Assert.False(result.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("Connection lost", result.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal("unknown", result.RootElement.GetProperty("partialState").GetProperty("outcome").GetString());
     }
 
     [Fact]
@@ -347,7 +348,7 @@ public sealed class IncrementalBatchTests
         try
         {
             using var first = JsonDocument.Parse(await output.NextLineAsync());
-            Assert.Equal(789, first.RootElement.GetProperty("result").GetProperty("marker").GetInt32());
+            Assert.Equal(789, first.RootElement.GetProperty("data").GetProperty("marker").GetInt32());
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => invocation.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.True(factory.Disposed);
@@ -382,10 +383,10 @@ public sealed class IncrementalBatchTests
             Assert.Equal(0, first.RootElement.GetProperty("index").GetInt32());
             Assert.False(invocation.IsCompleted);
 
-            var nextMessage = first.RootElement.GetProperty("result").GetProperty("message").GetString() + " then second";
+            var nextMessage = first.RootElement.GetProperty("data").GetProperty("message").GetString() + " then second";
             input.Send(JsonSerializer.Serialize(new { command = "diag.echo", args = new { message = nextMessage } }));
             using var second = JsonDocument.Parse(await output.NextLineAsync());
-            Assert.Equal("first then second", second.RootElement.GetProperty("result").GetProperty("message").GetString());
+            Assert.Equal("first then second", second.RootElement.GetProperty("data").GetProperty("message").GetString());
             Assert.Equal(1, second.RootElement.GetProperty("index").GetInt32());
             Assert.False(invocation.IsCompleted);
             Assert.Equal(1, factory.ConnectionCount);
@@ -393,7 +394,8 @@ public sealed class IncrementalBatchTests
             input.Complete();
             Assert.Equal(0, await invocation.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.True(factory.Disposed);
-            Assert.Equal(string.Empty, error.ToString());
+            Assert.Contains("Batch stream 1: diag.echo completed.", error.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Batch stream 2: diag.echo completed.", error.ToString(), StringComparison.Ordinal);
         }
         finally
         {

@@ -34,12 +34,14 @@
     "datamodelrelationship": ["datamodel_relationship"],
     "diag": ["diag"],
     "drawing": ["drawing"],
+    "list-actions": ["list_actions"],
     "namedrange": ["namedrange"],
     "other": ["other"],
     "pivottable": ["pivottable"],
     "pivottablecalc": ["pivottable_calc"],
     "pivottablefield": ["pivottable_field"],
     "powerquery": ["powerquery"],
+    "powerquerytrace": ["powerquery_trace"],
     "pythoninexcel": ["pythoninexcel"],
     "querytable": ["querytable"],
     "range": ["range"],
@@ -49,6 +51,7 @@
     "screenshot": ["screenshot"],
     "service": ["service"],
     "session": ["file"],
+    "settings": ["settings"],
     "sheet": ["worksheet", "worksheet_style"],
     "slicer": ["slicer"],
     "table": ["table"],
@@ -74,6 +77,12 @@
       }
     },
     "batch": {
+      "feature": "other",
+      "actions": {
+        "run": "light"
+      }
+    },
+    "list_actions": {
       "feature": "other",
       "cliOnly": true,
       "actions": {
@@ -116,9 +125,11 @@
         "get-plot-options": "light",
         "get-point-format": "light",
         "get-series-settings": "light",
+        "get-text-format": "light",
         "list-trendlines": "light",
         "remove-series": "medium",
         "set-area-format": "medium",
+        "set-axis-format": "medium",
         "set-axis-number-format": "medium",
         "set-axis-scale": "medium",
         "set-axis-title": "medium",
@@ -134,6 +145,7 @@
         "set-series-format": "medium",
         "set-source-range": "medium",
         "set-style": "medium",
+        "set-text-format": "medium",
         "set-title": "medium",
         "set-trendline": "medium",
         "show-legend": "medium"
@@ -241,8 +253,15 @@
       "actions": {
         "close": "light",
         "create": "medium",
+        "discover": "light",
+        "attach": "light",
+        "notices": "light",
+        "enable-editing": "medium",
+        "enable-connections": "medium",
+        "enable-macros": "medium",
         "list": "light",
         "open": "light",
+        "save": "light",
         "test": "light"
       }
     },
@@ -280,7 +299,8 @@
         "refresh": "heavy",
         "set-cache-options": "medium",
         "set-connection": "medium",
-        "set-source": "heavy"
+        "set-source": "heavy",
+        "share-cache": "heavy"
       }
     },
     "pivottable_calc": {
@@ -352,6 +372,13 @@
         "unload": "medium",
         "update": "heavy",
         "view": "light"
+      }
+    },
+    "powerquery_trace": {
+      "feature": "power-query",
+      "actions": {
+        "list": "light",
+        "summarize": "light"
       }
     },
     "pythoninexcel": {
@@ -466,6 +493,15 @@
         "capture-sheet": "medium"
       }
     },
+    "settings": {
+      "feature": "power-query",
+      "actions": {
+        "get-pq-tracing": "light",
+        "set-pq-tracing": "medium",
+        "get-native-query-approval": "light",
+        "set-native-query-approval": "medium"
+      }
+    },
     "service": {
       "feature": "other",
       "cliOnly": true,
@@ -480,9 +516,11 @@
     "slicer": {
       "feature": "pivottables-charts",
       "actions": {
+        "apply-style": "medium",
         "clear-timeline-selection": "medium",
         "connect-pivottable": "medium",
         "create-slicer": "medium",
+        "create-style": "medium",
         "create-table-slicer": "medium",
         "create-timeline": "medium",
         "delete-slicer": "medium",
@@ -490,6 +528,7 @@
         "disconnect-pivottable": "medium",
         "get-slicer": "light",
         "list-slicers": "light",
+        "list-styles": "light",
         "list-table-slicers": "light",
         "set-slicer-selection": "medium",
         "set-table-slicer-selection": "medium",
@@ -566,6 +605,7 @@
         "set-split": "light",
         "set-state": "light",
         "set-status-bar": "light",
+        "set-view": "light",
         "set-zoom": "light",
         "show": "light",
         "unfreeze-panes": "light"
@@ -602,6 +642,7 @@
         "set-document-property": "medium",
         "set-protection": "medium",
         "set-view-options": "medium",
+        "set-auto-save": "light",
         "update-cell-style": "medium",
         "update-external-link": "medium",
         "update-table-style": "medium"

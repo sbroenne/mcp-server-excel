@@ -1,4 +1,5 @@
 using Sbroenne.ExcelMcp.Core.Models;
+using Sbroenne.ExcelMcp.ComInterop.Session;
 using ComUtilities = Sbroenne.ExcelMcp.ComInterop.ComUtilities;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -6,7 +7,7 @@ namespace Sbroenne.ExcelMcp.Core.Commands.PivotTable;
 
 public partial class PivotTableCommands
 {
-    private static Excel.PivotTable FindPivotTable(dynamic workbook, string sheetName, string pivotTableName)
+    private static Excel.PivotTable FindPivotTable(Excel.Workbook workbook, string sheetName, string pivotTableName)
     {
         Excel.Sheets? sheets = null;
         Excel.Worksheet? sheet = null;
@@ -33,7 +34,8 @@ public partial class PivotTableCommands
         string pivotTableName,
         string workbookPath,
         int maxSelectedMembers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IExcelBatchWindowControl? windowControl)
     {
         var selections = new List<PivotFieldSelectionSnapshot>();
         var returnedMembers = new SortedSet<SnapshotMember>(SnapshotMemberComparer.Instance);
@@ -51,7 +53,7 @@ public partial class PivotTableCommands
                 {
                     cubeField = cubeFields[index];
                     var selection = ReadOlapFieldSelection(
-                        cubeField, pivotTableName, workbookPath, cancellationToken, maxSelectedMembers);
+                        cubeField, pivotTableName, workbookPath, cancellationToken, maxSelectedMembers, windowControl);
                     if (selection is null)
                         continue;
 
@@ -140,9 +142,8 @@ public partial class PivotTableCommands
         CancellationToken cancellationToken,
         int maxSelectedMembers)
     {
-        // PIA gap: typed SourceName is a string, but Excel's multi-value "Values" placeholder returns an error value (#N/A).
-        var rawSourceName = PivotTableSnapshotHelpers.TryReadSnapshotProperty(() => (object?)((dynamic)field).SourceName);
-        if (rawSourceName.Value is int)
+        var rawSourceName = PivotTableSnapshotHelpers.TryReadSnapshotProperty(() => (object?)field.SourceName);
+        if (rawSourceName.Available && PivotTableHelpers.IsValuesPlaceholderField(field, rawSourceName.Value))
             return null;
 
         var sourceName = new PivotSnapshotProperty<string>(
@@ -191,7 +192,7 @@ public partial class PivotTableCommands
             return result;
 
         var position = PivotTableSnapshotHelpers.TryReadSnapshotProperty(() => Convert.ToInt32(
-            field.Position, System.Globalization.CultureInfo.InvariantCulture));
+            (object)field.Position, System.Globalization.CultureInfo.InvariantCulture));
         if (!position.Available)
         {
             result.LayoutError = position.ErrorMessage;
@@ -241,7 +242,8 @@ public partial class PivotTableCommands
         string pivotTableName,
         string workbookPath,
         CancellationToken cancellationToken,
-        int maxSelectedMembers)
+        int maxSelectedMembers,
+        IExcelBatchWindowControl? windowControl)
     {
         var name = PivotTableSnapshotHelpers.TryReadSnapshotProperty(() => cubeField.Name);
         var caption = PivotTableSnapshotHelpers.TryReadSnapshotProperty(() => cubeField.Caption);
@@ -332,7 +334,7 @@ public partial class PivotTableCommands
             }
 
             var memberState = PivotTableSnapshotHelpers.TryReadSnapshotProperty(
-                () => ReadOlapMemberState(cubeField, levelFields, result, maxSelectedMembers, cancellationToken));
+                () => ReadOlapMemberState(cubeField, levelFields, result, maxSelectedMembers, cancellationToken, windowControl));
             if (!memberState.Available || memberState.Value is null)
             {
                 result.SelectionError = memberState.ErrorMessage;
@@ -385,7 +387,15 @@ public partial class PivotTableCommands
                 continue;
 
             string levelName = levelField.Name;
-            var levelFilters = ReadPivotFilters(levelField, pivotTableName, workbookPath, cancellationToken);
+            var levelFilters = ReadPivotFilters(levelField, pivotTableName, workbookPath, cancellationToken, isOlap: true);
+            var unidentifiableValueFilter = levelFilters.Filters.FirstOrDefault(filter =>
+                (filter.Type.StartsWith("Value", StringComparison.Ordinal) ||
+                    filter.Type.StartsWith("Top", StringComparison.Ordinal) ||
+                    filter.Type.StartsWith("Bottom", StringComparison.Ordinal)) &&
+                filter.DataFieldName is null);
+            if (unidentifiableValueFilter is not null)
+                throw new NotSupportedException(
+                    $"Excel did not expose the value field for OLAP filter '{unidentifiableValueFilter.Type}' on level '{levelName}'; the semantic snapshot cannot be complete.");
             filters.AddRange(levelFilters.Filters.Select(filter => new PivotSnapshotFilter
             {
                 LevelUniqueName = levelName,
@@ -441,14 +451,11 @@ public partial class PivotTableCommands
         int maxMembers,
         CancellationToken cancellationToken)
     {
-        object? visibleItems = null;
+        Excel.PivotItems? visibleItems = null;
         try
         {
-            // PIA gap: typed PivotField.VisibleItems() fails without an index; late binding returns
-            // the visible-item collection so only visible members are read.
-            visibleItems = ((dynamic)field).VisibleItems;
-            // PIA gap: the late-bound visible-item collection exposes Count only through IDispatch.
-            int visibleCount = Convert.ToInt32(((dynamic)visibleItems!).Count, System.Globalization.CultureInfo.InvariantCulture);
+            visibleItems = (Excel.PivotItems)field.VisibleItems[Type.Missing];
+            int visibleCount = visibleItems.Count;
             if (visibleCount == 0)
                 throw new NotSupportedException("Excel returned no visible items, so the field's selection state is unknown.");
 
@@ -459,7 +466,7 @@ public partial class PivotTableCommands
                 Excel.PivotItem? item = null;
                 try
                 {
-                    item = (Excel.PivotItem)field.VisibleItems(index);
+                    item = (Excel.PivotItem)field.VisibleItems[index];
                     names.Add(item.Name);
                 }
                 finally
@@ -529,16 +536,18 @@ public partial class PivotTableCommands
         List<Excel.PivotField> levelFields,
         PivotFieldSelectionSnapshot selection,
         int maxMembers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IExcelBatchWindowControl? windowControl)
     {
         if (selection.Area == PivotFieldArea.Filter)
         {
             bool multiple = cubeField.EnableMultiplePageItems;
             if (!multiple)
             {
-                string currentPage = levelFields[0].CurrentPageName ?? string.Empty;
+                Excel.PivotField levelField = levelFields[0];
+                string currentPage = levelField.CurrentPageName ?? string.Empty;
                 bool showAll = PivotTableHelpers.IsAllOlapReportFilterMember(
-                    cubeField, currentPage, cancellationToken);
+                    cubeField, currentPage, cancellationToken, windowControl);
                 var names = new BoundedMemberNames(maxMembers);
                 if (!showAll)
                     names.Add(currentPage);

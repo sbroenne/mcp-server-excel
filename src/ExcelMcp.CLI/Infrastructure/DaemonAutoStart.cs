@@ -84,7 +84,7 @@ internal static class DaemonAutoStart
             startupDeadline.Cap(InitialPingTimeout),
             cancellationToken))
         {
-            return new ServiceClient(pipeName);
+            return new ServiceClient(pipeName, useControlEndpoint: true);
         }
 
         if (runtime.IsDaemonMutexHeld())
@@ -126,7 +126,7 @@ internal static class DaemonAutoStart
 
                 if (await runtime.PingAsync(connectTimeout, cancellationToken))
                 {
-                    return new ServiceClient(pipeName);
+                    return new ServiceClient(pipeName, useControlEndpoint: true);
                 }
             }
 
@@ -137,7 +137,7 @@ internal static class DaemonAutoStart
                     startupDeadline,
                     cancellationToken))
                 {
-                    return new ServiceClient(pipeName);
+                    return new ServiceClient(pipeName, useControlEndpoint: true);
                 }
             }
             var daemonStillRunning = runtime.IsDaemonMutexHeld();
@@ -152,7 +152,7 @@ internal static class DaemonAutoStart
                     startupDeadline,
                     cancellationToken))
             {
-                return new ServiceClient(pipeName);
+                return new ServiceClient(pipeName, useControlEndpoint: true);
             }
 
             if (daemonStillRunning)
@@ -165,7 +165,7 @@ internal static class DaemonAutoStart
 
                 throw new TimeoutException(
                     $"Daemon is running but not responding after {FormatDuration(BusyDaemonWaitTimeout)}. " +
-                    "Stop it with 'excelcli service stop' or terminate the stuck excelcli process, then retry.");
+                    "Its Excel workbooks remain owned; inspect their state before deciding how to proceed.");
             }
         }
 
@@ -174,14 +174,14 @@ internal static class DaemonAutoStart
             cancellationToken);
         if (startOutcome == StartOutcome.Ready)
         {
-            return new ServiceClient(pipeName);
+            return new ServiceClient(pipeName, useControlEndpoint: true);
         }
 
         if (await runtime.WaitForResponsiveDaemonAsync(
             startupDeadline,
             cancellationToken))
         {
-            return new ServiceClient(pipeName);
+            return new ServiceClient(pipeName, useControlEndpoint: true);
         }
 
         throw new TimeoutException(startOutcome switch
@@ -273,7 +273,11 @@ internal static class DaemonAutoStart
         }
         catch (AbandonedMutexException)
         {
-            try { mutex?.ReleaseMutex(); } catch (ApplicationException) { }
+            try { mutex?.ReleaseMutex(); }
+            catch (ApplicationException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Abandoned startup mutex release failed: {0}", ex.Message);
+            }
             return false;
         }
         catch (WaitHandleCannotBeOpenedException)
@@ -318,7 +322,7 @@ internal static class DaemonAutoStart
             cancellationToken);
     }
 
-    private static Task<StartOutcome> TryStartDaemonWithStartupLockAsync(
+    internal static Task<StartOutcome> TryStartDaemonWithStartupLockAsync(
         string pipeName,
         OperationDeadline startupDeadline,
         CancellationToken cancellationToken)
@@ -331,16 +335,10 @@ internal static class DaemonAutoStart
             var startingMarkerAcquired = false;
             try
             {
-                try
-                {
-                    var lockTimeout = startupDeadline.Cap(StartupLockTimeout);
-                    startupLockAcquired = lockTimeout > TimeSpan.Zero
-                        && startupMutex.WaitOne(lockTimeout);
-                }
-                catch (AbandonedMutexException)
-                {
-                    startupLockAcquired = true;
-                }
+                var lockTimeout = startupDeadline.Cap(StartupLockTimeout);
+                startupLockAcquired = DaemonStartupLock.TryAcquire(
+                    startupMutex, lockTimeout, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!startupLockAcquired)
                     return StartOutcome.LockUnavailable;
@@ -377,15 +375,15 @@ internal static class DaemonAutoStart
                         $"Could not acquire the daemon starting marker for CLI pipe '{pipeName}'.");
                 }
 
+                var previousProcesses = OwnedProcessCleanup.CaptureTrackedProcesses(pipeName);
                 var cleanupResult = OwnedProcessCleanup
-                    .CleanupAsync(pipeName, cancellationToken)
+                    .CleanupAsync(pipeName, previousProcesses, cancellationToken)
                     .GetAwaiter()
                     .GetResult();
                 if (!cleanupResult.Success)
                 {
                     throw new InvalidOperationException(
-                        $"{cleanupResult.ErrorMessage ?? $"Tracked processes for CLI pipe '{pipeName}' could not be stopped."} " +
-                        "Run 'excelcli service stop' and retry.");
+                        cleanupResult.ErrorMessage ?? "Recorded Excel copies could not be checked. No Excel applications were closed.");
                 }
 
                 // No daemon running — start it.
@@ -559,9 +557,15 @@ internal static class DaemonAutoStart
             : $"{duration.TotalMilliseconds:0} ms";
     }
 
-    private static async Task<bool> PingAsync(string pipeName, TimeSpan connectTimeout, CancellationToken cancellationToken)
+    internal static async Task<bool> PingAsync(string pipeName, TimeSpan connectTimeout, CancellationToken cancellationToken)
     {
         if (connectTimeout <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        // A missing pipe would make the connect wait out its whole timeout.
+        if (!ControlPipeExists(pipeName))
         {
             return false;
         }
@@ -569,11 +573,19 @@ internal static class DaemonAutoStart
         using var client = new ServiceClient(
             pipeName,
             connectTimeout: connectTimeout,
-            requestTimeout: connectTimeout);
+            requestTimeout: connectTimeout,
+            useControlEndpoint: true);
         var response = await client.SendAsync(
             new ServiceRequest { Command = "service.ping" },
             connectTimeout,
             cancellationToken);
         return response.Success;
+    }
+
+    internal static bool ControlPipeExists(string pipeName)
+    {
+        var path = @"\\.\pipe\" + ServiceClient.GetControlPipeName(pipeName);
+        return Directory.EnumerateFiles(@"\\.\pipe\")
+            .Any(existing => string.Equals(existing, path, StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -11,7 +11,7 @@ Installation instructions for the ExcelMcp **MCP Server** — the entry point fo
 
 | Installation method | Additional requirements |
 |---|---|
-| VS Code extension | VS Code with GitHub Copilot; no separate Node.js or .NET |
+| VS Code extension | VS Code with GitHub Copilot and PowerShell 7.4+ (`pwsh` on PATH); no separate Node.js or .NET |
 | Claude Desktop MCPB | Claude Desktop and Node.js 18+ with npm/npx available on PATH; no separate .NET |
 | npm / Copilot plugin | Node.js 18+ with npm/npx; no separate .NET |
 | Standalone ZIP | No Node.js or .NET |
@@ -30,7 +30,8 @@ installation is needed.
 
 With npm, including the npx-based Claude Desktop MCPB, ARM64 Node.js selects
 the native ARM64 server; x64 Node.js selects the x64 server, including on
-ARM64 Windows. Standalone ZIP downloads currently bundle the x64 server.
+ARM64 Windows. Standalone release downloads have separate x64 and ARM64 ZIPs;
+choose the one matching your Windows architecture.
 
 ### Optional (for specific features)
 - **Microsoft Analysis Services OLE DB Provider (MSOLAP)** - Required for DAX query execution (`evaluate`, `execute-dmv` actions)
@@ -44,7 +45,7 @@ ARM64 Windows. Standalone ZIP downloads currently bundle the x64 server.
 Use this order to avoid setup confusion:
 
 1. **Choose one primary setup path**:
-   - **VS Code Extension** (GitHub Copilot users) — bundles the server and Excel skill
+   - **VS Code Extension** (GitHub Copilot users) — bundles the server
    - **Claude Desktop MCPB** — one-click MCP installation
    - **GitHub Copilot Plugin** (Copilot CLI users) — marketplace installation
    - **npm package** (other MCP clients) — runs the self-contained server through `npx`
@@ -53,6 +54,10 @@ Use this order to avoid setup confusion:
 3. **Optional:** also install the [CLI](INSTALLATION-CLI.md) (`excelcli`) if you prefer terminal commands; it offers the same features and usually uses fewer AI tokens
 
 ### VS Code Extension (Easiest - One-Click Setup)
+
+Install PowerShell 7.4 or later first if `pwsh` is not available:
+`winget install --id Microsoft.PowerShell --source winget`.
+Restart VS Code after installation. Windows PowerShell 5.1 is not supported.
 
 1. **Install the Extension**
    - Open VS Code
@@ -69,11 +74,9 @@ Use this order to avoid setup confusion:
    - With VS Code's default settings, the bundled **excel-mcp** server starts
      automatically when your request needs Excel tools. Approve server or
      tool use if prompted.
-   - Copilot can load `excel-mcp-report-formatting` for requested report presentation.
-     Type `/skills` to open VS Code's Configure Skills menu.
 
-The extension includes a self-contained MCP server and its optional formatting skill.
-No separate .NET, Node.js, CLI, or skill installation is needed. The CLI is
+The extension includes a self-contained MCP server without bundled skills.
+No separate .NET, Node.js, or CLI installation is needed. The CLI is
 not included; install it separately if needed. Installing the extension does
 not start an Excel workbook or approve server access for you.
 
@@ -165,7 +168,8 @@ falling back to another architecture.
 #### Option B: Standalone Executable
 
 1. Go to the [latest release](https://github.com/sbroenne/mcp-server-excel/releases/latest)
-2. Download **`ExcelMcp-MCP-Server-{version}-windows.zip`**
+2. Download **`ExcelMcp-MCP-Server-{version}-windows.zip`** for x64 Windows or
+   **`ExcelMcp-MCP-Server-{version}-windows-arm64.zip`** for ARM64 Windows
 3. Extract the ZIP to a permanent location (e.g., `C:\Tools\ExcelMcp\`)
 
 ```powershell
@@ -173,7 +177,8 @@ falling back to another architecture.
 Expand-Archive "ExcelMcp-MCP-Server-1.x.x-windows.zip" -DestinationPath "C:\Tools\ExcelMcp"
 ```
 
-The ZIP contains `mcp-excel.exe` — a fully self-contained executable (no .NET runtime needed).
+For ARM64 Windows, use `ExcelMcp-MCP-Server-1.x.x-windows-arm64.zip` instead.
+Each ZIP contains `mcp-excel.exe` — a fully self-contained executable (no .NET runtime needed).
 
 ### Step 2: Add the Standalone Executable to PATH
 
@@ -419,7 +424,8 @@ to discard its cached tool definitions.
 **Standalone exe:**
 
 1. Go to the [latest release](https://github.com/sbroenne/mcp-server-excel/releases/latest)
-2. Download the new ZIP: `ExcelMcp-MCP-Server-{version}-windows.zip`
+2. Download the new ZIP matching your installation: `ExcelMcp-MCP-Server-{version}-windows.zip`
+   for x64 Windows or `ExcelMcp-MCP-Server-{version}-windows-arm64.zip` for ARM64 Windows
 3. Extract and overwrite the existing files in your installation directory
 
 ```powershell
@@ -468,9 +474,11 @@ npx -y @sbroenne/mcp-server-excel@latest --version
 
 ### 3. "Workbook is locked" or "Cannot open file"
 
-**Solution:** Close all Excel windows before running ExcelMcp
-
-ExcelMcp requires exclusive access to workbooks (Excel COM limitation).
+Use `file_read` action `discover` and `file` action `attach`, setting
+`open_workbook_id` to the returned `workbookId`, if the intended workbook is already open.
+For a new open, Excel handles file access and may open the file read-only.
+Check `workbook_read` action `get-info` for `readOnly` before editing, and
+respond to any prompts in Excel.
 
 ### 4. MCP Server Still Running Old Version
 
@@ -585,7 +593,7 @@ After installation:
 2. **Explore features:** See the [feature overview](../FEATURES.md) for capabilities; the MCP tool descriptions provide current actions and inputs.
 3. **Read the guides:**
    - [CLI Installation Guide](INSTALLATION-CLI.md) - same features as terminal commands, usually with fewer AI tokens
-   - [Agent Skills](https://github.com/sbroenne/mcp-server-excel-plugins/tree/main/plugins/excel-mcp/skills/excel-mcp-report-formatting) - cross-platform AI guidance
+   - [Report formatting](reference/report-formatting.md) - optional presentation guidance
 4. **Join the community:** Star the repo, report issues, contribute improvements
 
 **Happy automating! 🚀**

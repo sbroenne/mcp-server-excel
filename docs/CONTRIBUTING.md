@@ -19,6 +19,7 @@ ExcelMcp aims to be the go-to command-line tool for coding agents to interact wi
    - Windows OS (required for Excel COM)
    - Visual Studio 2022 or VS Code
    - .NET 10 SDK
+   - PowerShell 7.4 or later (`pwsh`)
    - Microsoft Excel installed
 
 2. **Setup**:
@@ -46,9 +47,11 @@ ExcelMcp aims to be the go-to command-line tool for coding agents to interact wi
 2. **Make changes**: Code, tests, documentation
 3. **Run the pre-commit hook**: follow the
    [pre-commit setup guide](PRE-COMMIT-SETUP.md), then let it run on every
-   commit. Changed paths select the Release build, source-pattern guards,
-   contract tests, and required local Excel checks. The hook never builds or
-   installs distributable packages; PR CI owns package validation.
+   commit. Changed paths select the Release build with compiler safety checks
+   and quick CLI, MCP Server, Core and Service tests. Slow process, tooling,
+   package and Excel tests are outside the hook. CI owns hosted checks; run
+   affected process checks locally when changing their boundary and selected
+   Excel checks on a desktop with Excel. The hook never installs packages.
    Never bypass it with `--no-verify`.
 4. **Push branch**: `git push origin feature/your-feature`
 5. **Create PR**: Use GitHub's PR template
@@ -179,13 +182,13 @@ context. Do not replace that context with a second generic error result.
 
 ### Excel COM Best Practices
 
-- **Typed Excel PIAs first** - use late binding only for documented PIA/runtime dependency gaps
+- **Typed Excel PIAs only** - the build rejects dynamic declarations and late-bound calls in production and test code. Let the compiler establish whether the referenced PIA exposes an API; do not bypass a missing member with late binding.
 - **Proper error handling** - Catch `COMException` where specific handling is needed; otherwise let exceptions propagate
 - **Resource cleanup** - the batch owns its application and workbook; release every COM reference acquired by a command in reverse order in `finally`, including intermediate collections
 - **Input validation** - Check file existence and argument validity early
 - **Performance** - reuse sessions and bulk range operations instead of per-cell COM calls
 
-See the [COM pitfalls](agents/rules/excel-com-interop.md)
+See the [COM pitfalls](../src/ExcelMcp.ComInterop/AGENTS.md)
 for application-state, refresh, numeric conversion, and shutdown constraints.
 
 ### Testing
@@ -199,17 +202,17 @@ changes, write a failing regression test before implementation. See the
 # Select the affected project and feature; use a hard execution timeout
 dotnet test tests\ExcelMcp.Core.Tests\ExcelMcp.Core.Tests.csproj --filter "Feature=PowerQuery&RunType!=OnDemand"
 
-# Session/batch changes also require relevant ComInterop OnDemand tests
-dotnet test tests\ExcelMcp.ComInterop.Tests\ExcelMcp.ComInterop.Tests.csproj --filter "RunType=OnDemand"
+# Add a specific ComInterop diagnostic only for a risk not covered by focused tests
+# Select the relevant test name rather than all OnDemand tests.
 ```
 
 Before submitting a PR:
 
 1. Tests pass for the feature(s) you changed
-2. Test-owned Excel processes clean up; do not terminate unrelated user sessions
+2. Excel started by tests exits after the product closes its sessions; tests never stop Excel themselves
 3. Error conditions tested (missing files, invalid arguments, etc.)
 4. Build has zero warnings
-5. Pre-commit hook passes every gate applicable to the staged paths. Excel E2E is required only when Core, CLI, or MCP runtime paths change, including `ComInterop`, `Service`, and their source generators.
+5. Pre-commit passes the selected Release build and quick unit tests. Before PR delivery, cover affected behavior, callers, and failure paths following the [local validation scope rule](../AGENTS.md#build-and-validation). Review the changed-area plan before running it; a shared file change does not automatically require every feature, acceptance test, or diagnostic. Record the chosen checks, results, and reason for any narrower scope. Passing the hook alone is not complete PR validation; required CI checks still apply.
 
 ## 🔧 Adding a New Operation
 
@@ -219,7 +222,7 @@ New operations are added to the **Core** interface/implementation; CLI commands 
 2. **Implement it** in the corresponding partial class (e.g. `SheetCommands.Lifecycle.cs`), following the batch-API pattern above.
 3. **Build the solution** - the source generators (`ExcelMcp.Generators`, `ExcelMcp.Generators.CLI`) produce the CLI verb and MCP tool automatically from the interface.
 4. **Add integration tests** for the new operation (TDD: write them first).
-5. **Update the appropriate `docs/features/*.md` file** with the new operation and its section count. Run `scripts\check-doc-counts.ps1 -Update` and review its generated headline changes; it checks but does not rewrite feature-section totals.
+5. **Update the appropriate `docs/features/*.md` file** with the new operation. Use EXL030's exact expected values to update affected section counts, `doc-counts.json`, and headline claims; review the changes and rebuild.
 
 ### Capability boundaries
 
@@ -234,8 +237,8 @@ Excel, and not weaken Office security or block on interactive prompts.
 | Host UI customization | Exclude deprecated command bars and Ribbon customization unrelated to workbook automation. |
 | Mail and collaboration | Exclude mail APIs requiring Outlook profiles or security prompts, and cloud collaboration not exposed through local Excel COM. |
 | Executable controls and add-ins | Do not add ActiveX creation or code injection, assume optional add-ins are installed, or enable them by changing macro security. Solver remains excluded. |
-| Office security | Never enable VBA trust, lower macro security, bypass Protected View, or change Trust Center settings. |
-| Version-specific APIs | Detect availability and return a clear failure when unavailable. Prove a PIA gap with a compile probe and runtime behavior in Excel before using late binding. |
+| Office security | Never change global Trust Center settings, VBA project-access trust, trusted locations, or company policy. Workbook security actions require explicit approval; editing and connection enabling must also disclose and require approval of remembered trust for that file. Macro enabling requires a separately approved saved-only reopen, with temporary opening settings restored. |
+| Version-specific APIs | Use the typed PIA surface and handle unavailable runtime capabilities with a clear failure. The compiler checks PIA member availability; verify runtime behavior in Excel separately. Do not use late binding to bypass an unavailable typed member. |
 
 PIA member presence alone does not prove reliable behavior or persistence.
 Advanced Data Model structural changes need separate real Excel feasibility
@@ -278,9 +281,9 @@ specification or SUMMARY/FIX files. Core contracts and implementations define
 operation behavior; keep the feature guides and shared guidance aligned with them.
 
 Use current declared action names and verify operation tables and category
-counts. After a Release build and explicit skill generation, run
-`scripts\check-doc-counts.ps1 -SkipBuild -Update` and include the reviewed count
-changes in the same PR. CI requires exact agreement.
+counts. Resolve EXL030 diagnostics with the reported expected values, include
+the reviewed count changes in the same PR, and rebuild Release. Use the affected contract/discovery tests for metadata changes and packaging
+checks for distribution changes; compilation alone does not validate packages.
 See the [website authoring guide](../gh-pages/README.md#publishing-canonical-documentation)
 for source maps, wrappers, navigation, and machine-readable outputs.
 
@@ -292,7 +295,7 @@ for source maps, wrappers, navigation, and machine-readable outputs.
 - [ ] Feature-scoped tests pass (`dotnet test --filter "Feature=<name>&RunType!=OnDemand"`)
 - [ ] Excel processes clean up properly
 - [ ] Added appropriate error handling (no suppressed exceptions)
-- [ ] Updated `docs/features/*.md` and generated advertised counts if operations or behaviors changed
+- [ ] Updated affected feature documentation and reviewed advertised counts; rebuilt without EXL030 errors
 - [ ] Pre-commit hook passes locally
 
 ### PR Description Template

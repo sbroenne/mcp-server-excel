@@ -74,10 +74,41 @@ public sealed class RangeFindContractCliTests
         using var document = JsonDocument.Parse(result.Stdout);
         var root = document.RootElement;
         Assert.True(root.GetProperty("success").GetBoolean());
-        Assert.Equal(25, root.GetProperty("totalCount").GetInt64());
-        Assert.Equal(returnedCount, root.GetProperty("returnedCount").GetInt32());
-        Assert.Equal(25 > returnedCount, root.GetProperty("truncated").GetBoolean());
-        Assert.Equal(returnedCount, root.GetProperty("matchingCells").GetArrayLength());
+        Assert.Equal(25, root.GetProperty("data").GetProperty("totalCount").GetInt64());
+        Assert.Equal(returnedCount, root.GetProperty("data").GetProperty("returnedCount").GetInt32());
+        Assert.Equal(25 > returnedCount, root.GetProperty("data").GetProperty("truncated").GetBoolean());
+        Assert.Equal(returnedCount, root.GetProperty("data").GetProperty("matchingCells").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Find_AllowsOmittingOptions()
+    {
+        ServiceRequest? captured = null;
+        var result = await InProcessCliHelper.RunAsync(
+        [
+            "rangeedit", "find", "--session", "session-1",
+            "--sheet-name", "Sheet1", "--range-address", "A1",
+            "--search-value", "Apple"
+        ], request =>
+        {
+            captured = request;
+            return new ServiceResponse
+            {
+                Success = true,
+                Result = JsonSerializer.Serialize(new RangeFindResult
+                {
+                    Success = true
+                }, ServiceProtocol.JsonOptions)
+            };
+        });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(captured);
+        Assert.Equal("rangeedit.find", captured.Command);
+        using var args = JsonDocument.Parse(captured.Args!);
+        Assert.True(
+            !args.RootElement.TryGetProperty("findOptions", out var options) ||
+            options.ValueKind == JsonValueKind.Null);
     }
 
     [Theory]
@@ -96,7 +127,7 @@ public sealed class RangeFindContractCliTests
         Assert.NotEqual(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Stdout);
         Assert.False(document.RootElement.GetProperty("success").GetBoolean());
-        Assert.Contains(limit, document.RootElement.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
+        Assert.Contains(limit, document.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -147,7 +178,7 @@ public sealed class RangeFindContractCliTests
         Assert.Equal(maxMatches, args.RootElement.GetProperty("maxMatches").GetInt32());
         using var document = JsonDocument.Parse(result.Stdout);
         Assert.False(document.RootElement.GetProperty("success").GetBoolean());
-        Assert.Contains("maxMatches", document.RootElement.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
+        Assert.Contains("maxMatches", document.RootElement.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

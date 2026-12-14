@@ -172,7 +172,7 @@ it and download the files the agent made.
 
 </div>
 
-[Explore capabilities across 60 MCP tools and 414 operations :material-arrow-right:](features.md){ .md-button .md-button--primary }
+[Explore capabilities across 64 MCP tools and 437 operations :material-arrow-right:](features.md){ .md-button .md-button--primary }
 
 ## Popular guides
 

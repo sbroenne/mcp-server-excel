@@ -5,31 +5,29 @@ on:
   push:
     paths:
       - .github/workflows/copilot-setup-steps.yml
-      - scripts/Invoke-CopilotSetupNpm.ps1
       - scripts/Install-CopilotPonytailReview.ps1
+      - scripts/Install-AdoBuildTools.ps1
+      - scripts/Import-AdoDefinitions.ps1
       - global.json
       - Directory.Packages.props
       - '**/*.csproj'
       - '**/package-lock.json'
       - gh-pages/requirements.txt
-      - llm-tests/pyproject.toml
-      - llm-tests/uv.lock
   pull_request:
     paths:
       - .github/workflows/copilot-setup-steps.yml
-      - scripts/Invoke-CopilotSetupNpm.ps1
       - scripts/Install-CopilotPonytailReview.ps1
+      - scripts/Install-AdoBuildTools.ps1
+      - scripts/Import-AdoDefinitions.ps1
       - global.json
       - Directory.Packages.props
       - '**/*.csproj'
       - '**/package-lock.json'
       - gh-pages/requirements.txt
-      - llm-tests/pyproject.toml
-      - llm-tests/uv.lock
 
 jobs:
   copilot-setup-steps:
-    runs-on: ${{ vars.EXCEL_COPILOT_ENABLED == 'true' && 'excel-copilot' || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 59
     permissions:
       contents: read
@@ -39,21 +37,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install latest released Ponytail review skill
+      - name: Install pinned Ponytail review skill
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: .\scripts\Install-CopilotPonytailReview.ps1
 
       - name: Setup .NET
-        if: runner.environment != 'self-hosted'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
 
       - name: Setup Node.js
-        if: runner.environment != 'self-hosted'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           cache: npm
@@ -63,8 +59,7 @@ jobs:
             npm-packages/shared/package-lock.json
 
       - name: Setup Python
-        if: runner.environment != 'self-hosted'
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
           cache: pip
@@ -73,22 +68,18 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore Sbroenne.ExcelMcp.sln
 
-      - name: Setup uv
-        if: runner.environment != 'self-hosted'
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.11.16"
-          enable-cache: true
-          cache-dependency-glob: llm-tests/uv.lock
+      - name: Install Microsoft ADO build tools
+        shell: pwsh
+        run: .\scripts\Install-AdoBuildTools.ps1
 
       - name: Install repository tooling
         shell: pwsh
-        run: .\scripts\Invoke-CopilotSetupNpm.ps1
+        run: npm ci
 
       - name: Install VS Code extension dependencies
         working-directory: vscode-extension
         shell: pwsh
-        run: ..\scripts\Invoke-CopilotSetupNpm.ps1
+        run: npm ci
 
       - name: Install documentation dependencies
         run: python -m pip install -r gh-pages/requirements.txt
@@ -96,11 +87,7 @@ jobs:
       - name: Install shared npm tooling
         working-directory: npm-packages/shared
         shell: pwsh
-        run: ..\..\scripts\Invoke-CopilotSetupNpm.ps1
-
-      - name: Install LLM evaluation dependencies without running evaluations
-        if: runner.environment != 'self-hosted'
-        run: uv sync --project llm-tests --locked --python 3.13
+        run: npm ci
 
       - name: Verify setup tools and Excel-free boundary
         shell: pwsh
@@ -110,12 +97,4 @@ jobs:
           dotnet --version
           node --version
           python --version
-          if ($env:RUNNER_ENVIRONMENT -ne 'self-hosted') {
-            uv --version
-            Write-Output 'Hosted setup complete. Desktop Excel is unavailable; no COM behavior was verified.'
-          } else {
-            . 'C:\ProgramData\ExcelMcp\Desktop\ExcelRunnerPolicy.ps1'
-            Assert-ExcelRunnerReadiness (Get-Content 'C:\ProgramData\ExcelMcp\Desktop\ready.json' -Raw | ConvertFrom-Json) `
-              -BootTime (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
-            Write-Output 'Qualified non-admin Excel desktop available. Run requested .NET/Excel tests sequentially; LLM evaluations remain on demand.'
-          }
+          Write-Output 'Hosted setup complete. Desktop Excel is unavailable; no COM behavior was verified. LLM evaluations and their dependencies remain on demand.'

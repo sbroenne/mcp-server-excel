@@ -21,8 +21,8 @@ internal sealed class ListActionsCommand : Command<ListActionsCommand.Settings>
                 new KeyValuePair<string, IEnumerable<string>>(kv.Key, kv.Value)),
             StringComparer.OrdinalIgnoreCase)
         {
-            // Session management (REQUIRED FIRST STEP - not generated)
-            ["session"] = new[] { "create", "open", "close", "list", "save" }
+            ["session"] = new[] { "create", "open", "close", "list", "save", "discover", "attach",
+                "test", "notices", "enable-editing", "enable-connections", "enable-macros" }
         };
 
         if (!string.IsNullOrWhiteSpace(settings.CommandName))
@@ -31,8 +31,7 @@ internal sealed class ListActionsCommand : Command<ListActionsCommand.Settings>
             if (!actionsByCommand.TryGetValue(key, out var actions))
             {
                 var error = new { success = false, errorMessage = $"Unknown command '{key}'." };
-                CliCommandRuntime.Current.Output.WriteLine(JsonSerializer.Serialize(error, ServiceProtocol.JsonOptions));
-                return 1;
+                return CliResultOutput.WriteJson(JsonSerializer.Serialize(error, ServiceProtocol.JsonOptions), "list-actions");
             }
 
             var result = new
@@ -41,8 +40,7 @@ internal sealed class ListActionsCommand : Command<ListActionsCommand.Settings>
                 command = key,
                 actions = actions.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToArray()
             };
-            CliCommandRuntime.Current.Output.WriteLine(JsonSerializer.Serialize(result, ServiceProtocol.JsonOptions));
-            return 0;
+            return CliResultOutput.WriteJson(JsonSerializer.Serialize(result, ServiceProtocol.JsonOptions), "list-actions");
         }
 
         var all = actionsByCommand.ToDictionary(
@@ -53,12 +51,11 @@ internal sealed class ListActionsCommand : Command<ListActionsCommand.Settings>
         var payload = new
         {
             success = true,
-            workflow = "REQUIRED: 1) session open/create <file> → get sessionId, 2) all commands need --session <id>, 3) session close --save to persist",
-            example = "session create file.xlsx → returns {sessionId:'abc'} → range set-values --session abc --range A1 --values 'Hello' → session close --save --session abc",
+            workflow = "1) session open/create <file>, or session discover then session attach --workbook-id <id>, to get sessionId; 2) workbook commands use --session <id>; 3) session save saves explicitly; session close closes the selected workbook (add --save to save changes). Service shutdown leaves newly attached workbooks open.",
+            example = "session open file.xlsx -> returns data.sessionId -> sheet list --session <id> -> session close --session <id>",
             commands = all
         };
-        CliCommandRuntime.Current.Output.WriteLine(JsonSerializer.Serialize(payload, ServiceProtocol.JsonOptions));
-        return 0;
+        return CliResultOutput.WriteJson(JsonSerializer.Serialize(payload, ServiceProtocol.JsonOptions), "list-actions");
     }
 
     internal sealed class Settings : CommandSettings

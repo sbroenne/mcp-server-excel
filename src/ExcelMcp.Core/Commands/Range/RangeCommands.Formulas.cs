@@ -27,7 +27,7 @@ public partial class RangeCommands
 
         return batch.Execute((ctx, ct) =>
         {
-            dynamic? range = null;
+            Excel.Range? range = null;
             try
             {
                 range = RangeHelpers.ResolveRange(ctx.Book, sheetName, rangeAddress, out string? specificError);
@@ -42,7 +42,7 @@ public partial class RangeCommands
                 int startColumn = Convert.ToInt32(range.Column);
 
                 // Preserve dynamic arrays where supported; older Excel uses legacy semantics.
-                object formulaOrArray = ReadFormulas(ctx, (Excel.Range)range, referenceStyle);
+                object formulaOrArray = ReadFormulas(ctx, range, referenceStyle);
                 object valueOrArray = range.Value2;
 
                 if (formulaOrArray is object[,] formulas && valueOrArray is object[,] values)
@@ -60,16 +60,18 @@ public partial class RangeCommands
                         {
                             string formula = formulas[r, c]?.ToString() ?? string.Empty;
                             object? cellValue = values[r, c];
-                            string returnedFormula = IsReturnedFormula((Excel.Range)range, r, c, formula, cellValue) ? formula : string.Empty;
+                            string returnedFormula = IsReturnedFormula(range, r, c, formula, cellValue) ? formula : string.Empty;
 
                             // Only return actual formulas (starting with =), not values
                             formulaRow.Add(returnedFormula);
-                            valueRow.Add(ConvertErrorForRead(
-                                cellValue,
-                                returnedFormula,
-                                startRow + r - 1,
-                                startColumn + c - 1,
-                                result.CellErrors));
+                            valueRow.Add(ExcelErrorMapper.TryGet(cellValue, out _, out _) && IsNativeError(ctx, range, r, c)
+                                ? ConvertErrorForRead(
+                                    cellValue,
+                                    returnedFormula,
+                                    startRow + r - 1,
+                                    startColumn + c - 1,
+                                    result.CellErrors)
+                                : cellValue);
                         }
 
                         result.Formulas.Add(formulaRow);
@@ -85,15 +87,17 @@ public partial class RangeCommands
                     object? cellValue = valueOrArray;
 
                     // Only return actual formulas, not text constants that start with "="
-                    string returnedFormula = IsReturnedFormula((Excel.Range)range, 1, 1, formula, cellValue) ? formula : string.Empty;
+                    string returnedFormula = IsReturnedFormula(range, 1, 1, formula, cellValue) ? formula : string.Empty;
                     result.Formulas.Add([returnedFormula]);
                     result.Values.Add([
-                        ConvertErrorForRead(
-                            cellValue,
-                            returnedFormula,
-                            startRow,
-                            startColumn,
-                            result.CellErrors)
+                        ExcelErrorMapper.TryGet(cellValue, out _, out _) && IsNativeError(ctx, range, 1, 1)
+                            ? ConvertErrorForRead(
+                                cellValue,
+                                returnedFormula,
+                                startRow,
+                                startColumn,
+                                result.CellErrors)
+                            : cellValue
                     ]);
                 }
 
@@ -129,7 +133,7 @@ public partial class RangeCommands
         {
             cells = range.Cells;
             cell = (Excel.Range)cells[row, column];
-            return Convert.ToBoolean(cell.HasFormula, CultureInfo.InvariantCulture);
+            return Convert.ToBoolean((object)cell.HasFormula, CultureInfo.InvariantCulture);
         }
         finally
         {
@@ -208,9 +212,10 @@ public partial class RangeCommands
 
         return batch.Execute((ctx, ct) =>
         {
-            dynamic? range = null;
+            Excel.Range? range = null;
             int originalCalculation = -1;
             bool calculationChanged = false;
+            Exception? operationFailure = null;
 
             try
             {
@@ -220,9 +225,9 @@ public partial class RangeCommands
                     throw new InvalidOperationException(specificError ?? RangeHelpers.GetResolveError(sheetName, rangeAddress));
                 }
 
-                ValidateMergedCellsForWrite((Excel.Range)range, rangeAddress, ct);
-                ValidateContentWriteDimensions((Excel.Range)range, resolvedFormulas, nameof(formulas), "Formula");
-                EnsureDestinationWritable(ctx, (Excel.Range)range, overwritePolicy, ct);
+                ValidateMergedCellsForWrite(range, rangeAddress, ct);
+                ValidateContentWriteDimensions(range, resolvedFormulas, nameof(formulas), "Formula");
+                EnsureDestinationWritable(ctx, range, overwritePolicy, ct);
 
                 // Calculation suppressed here (not in ExcelWriteGuard) because Data Model ops need it enabled
                 originalCalculation = (int)ctx.App.Calculation;
@@ -257,16 +262,16 @@ public partial class RangeCommands
                     if (ctx.Capabilities.SupportsFormula2)
                     {
                         if (referenceStyle == FormulaReferenceStyle.R1C1)
-                            ((Excel.Range)range).Formula2R1C1 = arrayFormulas;
+                            range.Formula2R1C1 = arrayFormulas;
                         else
-                            ((Excel.Range)range).Formula2 = arrayFormulas;
+                            range.Formula2 = arrayFormulas;
                     }
                     else
                     {
                         if (referenceStyle == FormulaReferenceStyle.R1C1)
-                            ((Excel.Range)range).FormulaR1C1 = arrayFormulas;
+                            range.FormulaR1C1 = arrayFormulas;
                         else
-                            ((Excel.Range)range).Formula = arrayFormulas;
+                            range.Formula = arrayFormulas;
                     }
                 }
 
@@ -276,22 +281,28 @@ public partial class RangeCommands
             catch (System.Runtime.InteropServices.COMException comEx) when (comEx.HResult == unchecked((int)0x8007000E))
             {
                 // E_OUTOFMEMORY - Excel's misleading error for sheet/range/session issues
-                throw new InvalidOperationException($"Cannot write formulas to range '{rangeAddress}' on sheet '{sheetName}': {comEx.Message}", comEx);
+                operationFailure = new InvalidOperationException($"Cannot write formulas to range '{rangeAddress}' on sheet '{sheetName}': {comEx.Message}", comEx);
+                throw operationFailure;
+            }
+            catch (Exception ex)
+            {
+                operationFailure = ex;
+                throw;
             }
             finally
             {
-                if (calculationChanged && originalCalculation != -1)
+                try
                 {
-                    try
+                    if (calculationChanged && originalCalculation != -1)
                     {
-                        ctx.App.Calculation = (Excel.XlCalculation)originalCalculation;
-                    }
-                    catch (System.Runtime.InteropServices.COMException)
-                    {
-                        // Ignore errors restoring calculation mode
+                        OperationCleanup.Run(() => ctx.App.Calculation = (Excel.XlCalculation)originalCalculation,
+                            operationFailure);
                     }
                 }
-                ComUtilities.Release(ref range);
+                finally
+                {
+                    ComUtilities.Release(ref range);
+                }
             }
         });
     }

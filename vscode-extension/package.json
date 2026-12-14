@@ -1,8 +1,8 @@
 {
   "name": "excel-mcp",
   "displayName": "Excel MCP Server",
-  "description": "Automate real Microsoft Excel from VS Code with GitHub Copilot. Refresh Power Query, calculate formulas, build PivotTables, and run DAX and VBA. Requires Windows and desktop Excel.",
-  "version": "2.4.1",
+  "description": "Automate real Microsoft Excel from VS Code with GitHub Copilot. Refresh Power Query, calculate formulas, build PivotTables, and run DAX and VBA. Requires Windows, desktop Excel, and PowerShell 7.4+.",
+  "version": "2.6.13",
   "publisher": "sbroenne",
   "icon": "icon.png",
   "repository": {
@@ -64,13 +64,6 @@
         "id": "excel-mcp",
         "label": "Excel MCP Server"
       }
-    ],
-    "chatSkills": [
-      {
-        "name": "excel-mcp-report-formatting",
-        "description": "Optional presentation conventions for requested Excel reports.",
-        "path": "./skills/excel-mcp-report-formatting/SKILL.md"
-      }
     ]
   },
   "scripts": {
@@ -87,8 +80,13 @@
     "@types/node": "^26.6.5",
     "@types/vscode": "^1.125.0",
     "@vscode/vsce": "^4.0.0",
-    "oxlint": "^1.87.0",
+    "oxlint": "^1.89.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.3"
+    }
   }
 }

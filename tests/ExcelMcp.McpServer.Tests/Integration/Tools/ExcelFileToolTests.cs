@@ -30,12 +30,11 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
         Output.WriteLine($"Result: {result}");
 
         Assert.NotNull(result);
-        var json = JsonDocument.Parse(result).RootElement;
+        var json = JsonElement.Parse(result);
         Assert.False(json.GetProperty("success").GetBoolean());
         Assert.True(json.TryGetProperty("errorMessage", out var errorMsg));
         Assert.Contains("Directory does not exist", errorMsg.GetString());
-        Assert.True(json.TryGetProperty("isError", out var isError));
-        Assert.True(isError.GetBoolean());
+        Assert.False(json.TryGetProperty("isError", out _));
     }
 
     [Fact]
@@ -48,12 +47,11 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
         Output.WriteLine($"Result: {result}");
 
         Assert.NotNull(result);
-        var json = JsonDocument.Parse(result).RootElement;
+        var json = JsonElement.Parse(result);
         Assert.False(json.GetProperty("success").GetBoolean());
         Assert.True(json.TryGetProperty("errorMessage", out var errorMsg));
         Assert.Contains("not an absolute Windows path", errorMsg.GetString());
-        Assert.True(json.TryGetProperty("isError", out var isError));
-        Assert.True(isError.GetBoolean());
+        Assert.False(json.TryGetProperty("isError", out _));
     }
 
     [Fact]
@@ -66,7 +64,7 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
 
         // Assert - should return JSON error (ExecuteToolAction wraps exceptions)
         Assert.NotNull(result);
-        var json = JsonDocument.Parse(result).RootElement;
+        var json = JsonElement.Parse(result);
 
         // ExecuteToolAction uses "success" and "errorMessage" for error responses
         Assert.False(json.GetProperty("success").GetBoolean());
@@ -88,7 +86,7 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
 
         // Assert
         Assert.NotNull(result);
-        var json = JsonDocument.Parse(result).RootElement;
+        var json = JsonElement.Parse(result);
         Assert.False(json.GetProperty("success").GetBoolean());
         Assert.False(json.GetProperty("exists").GetBoolean());
     }
@@ -113,7 +111,7 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
             Output.WriteLine($"Result: {result}");
 
             // Assert
-            var json = JsonDocument.Parse(result).RootElement;
+            var json = JsonElement.Parse(result);
             Assert.False(json.GetProperty("success").GetBoolean());
             Assert.True(json.GetProperty("exists").GetBoolean());
             Assert.False(json.GetProperty("isValid").GetBoolean());
@@ -132,52 +130,5 @@ public class ExcelFileToolTests(ITestOutputHelper output) : McpIntegrationTestBa
                 File.Delete(tempPath);
             }
         }
-    }
-}
-
-[Trait("Category", "Integration")]
-[Trait("Speed", "Medium")]
-[Trait("Layer", "McpServer")]
-[Trait("Feature", "File")]
-[Collection("ProgramTransport")]
-[Trait("RequiresExcel", "true")]
-public sealed class ExcelFileToolExcelTests(ITestOutputHelper output) : McpIntegrationTestBase(output, "FileCreationClient")
-{
-    [Fact]
-    public async Task Create_ValidPath_ReturnsSuccessWithSessionId()
-    {
-        var tempPath = Path.Join(CreateTempDirectory("FileCreation"), "Created.xlsx");
-        var sessionId = await CreateWorkbookSessionAsync(tempPath);
-        Assert.True(File.Exists(tempPath));
-        var listed = await CallToolAsync("file_read", new() { ["action"] = "list" });
-        AssertSuccess(listed, "file_read.list after creation");
-        using (var document = JsonDocument.Parse(listed))
-        {
-            var session = Assert.Single(document.RootElement.GetProperty("sessions").EnumerateArray(),
-                item => item.GetProperty("workbook_session_id").GetString() == sessionId);
-            Assert.Equal(tempPath, session.GetProperty("filePath").GetString());
-        }
-
-        AssertSuccess(await CallToolAsync("range", new()
-        {
-            ["action"] = "set-values",
-            ["workbook_session_id"] = sessionId,
-            ["sheet_name"] = "Sheet1",
-            ["range_address"] = "A1",
-            ["values"] = new List<List<object?>> { new() { "created-session" } }
-        }), "range.set-values on created session");
-        var read = await CallToolAsync("range_read", new()
-        {
-            ["action"] = "get-values",
-            ["workbook_session_id"] = sessionId,
-            ["sheet_name"] = "Sheet1",
-            ["range_address"] = "A1"
-        });
-        AssertSuccess(read, "range.get-values on created session");
-        using (var document = JsonDocument.Parse(read))
-        {
-            Assert.Equal("created-session", document.RootElement.GetProperty("values")[0][0].GetString());
-        }
-        await CloseSessionAsync(sessionId, save: false);
     }
 }

@@ -1,5 +1,4 @@
 using System.IO.Pipelines;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -18,6 +17,8 @@ public class Program
     private static int _globalExceptionHandlersRegistered;
     public static Task<int> Main(string[] args) => RunAsync(args);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ErrorHandling", "EXL002",
+        Justification = "Top-level MCP host failure boundary records the unhandled transport/SDK exception and returns process exit code 1, without writing non-JSON-RPC output to stdout.")]
     internal static async Task<int> RunAsync(
         string[] args,
         Pipe? testInputPipe = null,
@@ -25,6 +26,8 @@ public class Program
         CancellationToken runToken = default,
         Func<ServiceBridge.IServiceBridgeBackend>? serviceFactory = null)
     {
+        if (Service.ExcelController.IsWorkerMode(args))
+            return await Service.ExcelController.RunWorkerAsync(args);
         // Handle --help and --version flags for easy verification
         if (args.Length > 0)
         {
@@ -74,7 +77,7 @@ public class Program
         ConfigureStdioLogging(builder.Logging);
 
         builder.Services.AddSingleton(services => new ServiceBridge.ServiceBridge(
-            serviceFactory ?? (() => new ServiceBridge.ExcelMcpServiceBackend(new Service.ExcelMcpService())),
+            serviceFactory ?? (() => new ServiceBridge.ExcelControllerBackend(new Service.ExcelController())),
             services.GetRequiredService<ILogger<ServiceBridge.ServiceBridge>>()));
 
         // Configure MCP Server - use test transport if configured, otherwise stdio
@@ -89,19 +92,27 @@ public class Program
 
                 options.ServerInstructions = """
                     Automates desktop Microsoft Excel on Windows.
-                    Use file_read list to find the intended workbook; do not guess paths or choose an unrelated session.
-                    Open/create and file_read list entries return workbook_session_id. Pass it as workbook_session_id to session-based tools, and only supply parameters for the chosen action.
+                    Use file_read discover to find an already-open workbook, then file attach with its open_workbook_id; attach connects without reopening the workbook or changing unsaved state. Discovery includes workbooks already connected to this host and returns their sessionId. Discovery can be incomplete; check its errors before concluding a workbook is absent.
+                    Open/create/attach and file_read list entries return workbook_session_id. Pass it as workbook_session_id to session-based tools, and only supply parameters for the chosen action.
                     Calls in one session execute serially, but concurrent requests and responses have no guaranteed order.
-                    Await each dependent call before the next; different sessions can run independently.
-                    A workbook must not be open in another Excel instance. Reuse known visibility preferences;
+                    Use batch run when the commands and their arguments are known in advance; use individual tools when the next step depends on inspecting a result.
+                    Batch commands run in order and continue after errors by default; set stop_on_error:true for dependent steps.
+                    Timeouts, cancellation, and reported unknown completion always stop a batch; inspect affected session state before more work.
+                    Outside a batch, await each dependent call before the next; different sessions can run independently.
+                    Do not open a workbook that is already open in Excel when it can be attached. A workbook must not be open in another Excel instance for a new open session. Reuse known visibility preferences;
                     preserve existing visibility unless a change is requested. New sessions default to hidden.
                     Leaving a workbook open means retaining its session, not showing a hidden window.
                     Do not set show:true just to leave a workbook open without a separate visibility request or known preference.
                     Use worksheet_read list to inspect sheets. Close only after active operations finish (canClose:true). Set save:true to keep changes;
                     close defaults to save:false and discards edits. Confirm before closing a visible window unless authorized.
-                    If file_read list reports excelState:dialogOpen, ask the user to check Excel for a prompt; the dialog type is not identified.
+                    Confirmed blocking dialogs automatically reveal Excel. If file_read list reports excelState:dialogOpen, ask the user to check Excel and respond there.
+                    Readable dialog text is included automatically in session blockingMessage and timeout errors; partial or unavailable reads are reported. Input values are not read, and dialogs are not classified, answered, or dismissed. A pending operation is not a completed or failed operation.
                     The server does not request confirmation through MCP elicitation; the client must obtain any needed consent.
-                    Normal shutdown attempts to save remaining sessions. Crashes, timeouts, and forced cleanup may lose edits.
+                    Normal file opens disable VBA macros, including .xlsm files. file_read notices reports known restrictions, not every notification bar.
+                    Enable editing or data connections only after workbook-specific approval and approval that Excel may remember trust (file enable-editing or enable-connections, approved:true, allow_remembered_trust:true).
+                    Enabling macros requires separate approval to reopen the saved workbook (file enable-macros, approved:true, allow_reopen:true); opening event code can run. Unsaved changes and attached workbooks are not reopened. These flags are caller-supplied approval, not a confirmation dialog, and do not bypass company restrictions.
+                    Normal shutdown closes saved workbooks opened by this service and leaves unsaved ones open and visible without saving or discarding. Attached workbooks stay untouched. Open and attach preserve AutoSave; when enabled, Excel may save edits automatically. Use workbook set-auto-save to change it explicitly; enabling may save pending edits.
+                    Crashes, timeouts, and forced cleanup may lose edits.
                     Cancellation is not undo: inspect file_read list before continuing, and do not blindly retry a change.
                     Range content writes/copies reject occupied destinations by default. Use overwrite_policy:'allow'
                     when the request authorizes replacement; never automatically retry a rejected write with allow.
@@ -141,10 +152,6 @@ public class Program
         // Note: Update checks are handled by ExcelMCP Service (shown via Windows notification)
         // to avoid duplicate notifications when running in unified package mode
 
-        var stdinMonitor = testInputPipe == null
-            ? StdinPipeMonitor.Start(host.Services.GetRequiredService<IHostApplicationLifetime>())
-            : null;
-
         try
         {
             await host.StartAsync(runToken);
@@ -170,7 +177,6 @@ public class Program
 #pragma warning restore CA1031
         finally
         {
-            stdinMonitor?.Dispose();
             ExcelMcpTelemetry.SignalExit();
         }
     }
@@ -216,6 +222,8 @@ public class Program
     /// <summary>
     /// Shows help information.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS0030",
+        Justification = "Explicit --help mode writes its requested command output and exits before the stdio transport starts; this method is never called by server startup.")]
     private static void ShowHelp() => Console.WriteLine(BuildHelpText());
 
     /// <summary>
@@ -262,6 +270,8 @@ public class Program
     /// <summary>
     /// Shows version information and checks for updates.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS0030",
+        Justification = "Explicit --version mode writes its requested command output and exits before the stdio transport starts; this method is never called by server startup.")]
     private static async Task ShowVersionAsync()
     {
         var currentVersion = Infrastructure.McpServerVersionChecker.GetCurrentVersion();
@@ -275,73 +285,5 @@ public class Program
             Console.WriteLine($"Update available: {currentVersion} -> {latestVersion}");
             Console.WriteLine("Download: https://github.com/sbroenne/mcp-server-excel/releases/latest");
         }
-    }
-}
-
-/// <summary>
-/// Monitors the stdin pipe to detect when the parent MCP client process exits.
-///
-/// Lifecycle: MCP stdio transport keeps this server alive via stdin/stdout pipes.
-/// When the parent process exits cleanly, the MCP SDK detects the closed pipe and
-/// shuts down the host. However, if the parent crashes or is killed (e.g., Task
-/// Manager, SIGKILL), the SDK may not notice. This monitor polls the stdin handle
-/// to detect the broken pipe and trigger graceful shutdown, ensuring COM handles
-/// are released and the Excel process is not orphaned.
-///
-/// Only activates when stdin is a named pipe (the normal stdio MCP transport case).
-/// Terminal, debugger, test harness, and file-redirection launches are left alone --
-/// they shut down through their own normal mechanisms.
-/// </summary>
-internal static class StdinPipeMonitor
-{
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool PeekNamedPipe(
-        IntPtr hNamedPipe, IntPtr lpBuffer, uint nBufferSize,
-        IntPtr lpBytesRead, out uint lpTotalBytesAvail,
-        out uint lpBytesLeftThisMessage);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr GetStdHandle(int nStdHandle);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetFileType(IntPtr hFile);
-
-    private const int StdInputHandle = -10;
-    private const uint FileTypePipe = 0x0003;
-    internal const int ErrorBrokenPipe = 109;   // ERROR_BROKEN_PIPE
-    internal const int ErrorNoData = 232;       // ERROR_NO_DATA (write end closed)
-
-    /// <summary>
-    /// Starts the stdin pipe monitor. Returns null if stdin is not a pipe
-    /// (terminal, debugger, file redirection) since those cases don't need
-    /// broken-pipe detection.
-    /// </summary>
-    public static Timer? Start(IHostApplicationLifetime lifetime) =>
-        Start(lifetime, GetStdHandle(StdInputHandle));
-
-    internal static Timer? Start(IHostApplicationLifetime lifetime, IntPtr handle)
-    {
-        if (handle == IntPtr.Zero || handle == new IntPtr(-1))
-            return null;
-
-        if (GetFileType(handle) != FileTypePipe)
-            return null;
-
-        return StartCore(lifetime, handle);
-    }
-
-    internal static Timer StartCore(IHostApplicationLifetime lifetime, IntPtr pipeHandle,
-        TimeSpan? pollInterval = null)
-    {
-        var interval = pollInterval ?? TimeSpan.FromSeconds(5);
-        return new Timer(_ =>
-        {
-            if (!PeekNamedPipe(pipeHandle, IntPtr.Zero, 0, IntPtr.Zero, out uint _, out uint _))
-            {
-                var error = Marshal.GetLastWin32Error();
-                if (error is ErrorBrokenPipe or ErrorNoData)
-                    lifetime.StopApplication();
-            }
-        }, null, interval, interval);
     }
 }

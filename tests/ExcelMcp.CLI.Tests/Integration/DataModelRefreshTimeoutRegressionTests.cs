@@ -1,7 +1,8 @@
+using System.IO.Pipes;
 using System.Text.Json;
 using Sbroenne.ExcelMcp.CLI.Tests.Helpers;
 using Sbroenne.ExcelMcp.Service;
-using StreamJsonRpc;
+using Sbroenne.ExcelMcp.Service.Rpc;
 using Xunit;
 
 namespace Sbroenne.ExcelMcp.CLI.Tests.Integration;
@@ -15,6 +16,7 @@ namespace Sbroenne.ExcelMcp.CLI.Tests.Integration;
 [Trait("Feature", "DataModel")]
 [Trait("RequiresExcel", "false")]
 [Trait("Speed", "Fast")]
+[Trait("AdapterTestKind", "System")]
 public sealed class DataModelRefreshTimeoutRegressionTests
 {
     [Fact]
@@ -38,7 +40,7 @@ public sealed class DataModelRefreshTimeoutRegressionTests
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
         Assert.Equal("datamodel.refresh", json.RootElement.GetProperty("command").GetString());
 
-        using var argsJson = JsonDocument.Parse(json.RootElement.GetProperty("argsJson").GetString()!);
+        using var argsJson = JsonDocument.Parse(json.RootElement.GetProperty("data").GetProperty("argsJson").GetString()!);
         Assert.Equal(600, argsJson.RootElement.GetProperty("timeoutSeconds").GetInt32());
     }
 
@@ -61,10 +63,9 @@ public sealed class DataModelRefreshTimeoutRegressionTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(json.RootElement.GetProperty("success").GetBoolean());
-        Assert.True(json.RootElement.GetProperty("isError").GetBoolean());
-        var error = json.RootElement.GetProperty("errorMessage").GetString();
+        var error = json.RootElement.GetProperty("error").GetProperty("message").GetString();
         Assert.Contains("00:10:00", error, StringComparison.Ordinal);
-        Assert.False(json.RootElement.TryGetProperty("error", out _));
+        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
     }
 
     [Fact]
@@ -89,61 +90,55 @@ public sealed class DataModelRefreshTimeoutRegressionTests
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
         Assert.Equal("powerquery.refresh", json.RootElement.GetProperty("command").GetString());
 
-        using var argsJson = JsonDocument.Parse(json.RootElement.GetProperty("argsJson").GetString()!);
+        using var argsJson = JsonDocument.Parse(json.RootElement.GetProperty("data").GetProperty("argsJson").GetString()!);
         Assert.Equal(600, argsJson.RootElement.GetProperty("timeoutSeconds").GetInt32());
     }
 
     private sealed class EchoDaemon : IAsyncDisposable
     {
         private readonly string _pipeName;
-        private readonly CancellationTokenSource _shutdown = new();
-        private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly DaemonHost _work;
+        private readonly DaemonHost _control;
         private readonly Task _runTask;
+        private readonly TaskCompletionSource _workListening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _controlListening = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public EchoDaemon(string pipeName)
         {
             _pipeName = pipeName;
-            _runTask = RunAsync();
+            var target = new EchoRpcTarget();
+            _work = new DaemonHost(target.ProcessCommandAsync,
+                serverFactory: name => CreateServer(name, _workListening));
+            _control = new DaemonHost(target.ProcessCommandAsync,
+                serverFactory: name => CreateServer(name, _controlListening));
+            _runTask = Task.WhenAll(_work.RunAsync(pipeName),
+                _control.RunAsync(ServiceClient.GetControlPipeName(pipeName)));
         }
 
-        public Task StartAsync() => _listening.Task;
+        public async Task StartAsync()
+        {
+            await Task.WhenAll(_workListening.Task, _controlListening.Task)
+                .WaitAsync(ServiceClient.DefaultConnectTimeout);
+            using var client = new ServiceClient(_pipeName, useControlEndpoint: true);
+            var response = await client.SendAsync(new ServiceRequest { Command = "service.ping" });
+            Assert.True(response.Success,
+                $"The test controller did not become ready: {response.ErrorCategory}: {response.ErrorMessage} ({response.ExceptionType}).");
+        }
+
+        private static NamedPipeServerStream CreateServer(string pipeName, TaskCompletionSource listening)
+        {
+            var server = ServiceSecurity.CreateSecureServer(pipeName);
+            listening.TrySetResult();
+            return server;
+        }
 
         public async ValueTask DisposeAsync()
         {
-            _shutdown.Cancel();
-
-            try
-            {
-                await _runTask;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-
-            _shutdown.Dispose();
-        }
-
-        private async Task RunAsync()
-        {
-            _listening.TrySetResult();
-
-            while (!_shutdown.IsCancellationRequested)
-            {
-                using var server = ServiceSecurity.CreateSecureServer(_pipeName);
-                await server.WaitForConnectionAsync(_shutdown.Token);
-
-                var target = new EchoRpcTarget();
-                using var rpc = JsonRpc.Attach(server, target);
-
-                try
-                {
-                    await rpc.Completion.WaitAsync(_shutdown.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-            }
+            _work.RequestShutdown();
+            _control.RequestShutdown();
+            await _runTask.WaitAsync(TimeSpan.FromSeconds(5));
+            _work.Dispose();
+            _control.Dispose();
         }
     }
 

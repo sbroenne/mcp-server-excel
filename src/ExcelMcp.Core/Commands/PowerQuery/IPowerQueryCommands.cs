@@ -28,19 +28,30 @@ namespace Sbroenne.ExcelMcp.Core.Commands;
 /// it sends M code to powerqueryformatter.com.
 ///
 /// TARGET CELL: targetCellAddress places tables without clearing sheet.
-/// TIMEOUT: Refresh accepts a caller timeout; load-to uses the fixed 30-minute data-operation timeout.
-/// READS: list returns compact metadata, exact load state, and an M preview of at
-/// most 80 characters. Use view for one query's full M code.
+/// TIMEOUT: Create, load-to, and update-with-refresh use a 30-minute wait; refresh accepts an override. Expiry ends the caller wait, not Excel execution.
+/// READS: list returns compact metadata and exact load state without formula previews.
+/// Use view for one query's full M code.
+/// DIAGNOSTICS: Loads/refreshes report durationMs and verified rowsLoaded,
+/// worksheetRowsLoaded and modelRowsLoaded where available. Null/omitted counts
+/// are unknown, not zero; both destinations are not double-counted.
+/// These are loaded-row counts, not cell-error or warning counts.
+/// Wrong credential errors include Authentication guidance; unsupported Analysis
+/// Services cultures include a Culture hint without rewriting M code.
 /// </summary>
 [ServiceCategory("PowerQuery")]
 [McpTool("powerquery", Title = "Power Query Operations", Destructive = true, Category = "query",
-    Description = "Create, change, evaluate, refresh, and remove Power Query M code and data loads. Prefer evaluate for new or changed M code before persisting; it reports engine errors and verifies temporary-object cleanup. Create loads its selected destination (worksheet by default); connection-only stores without loading. Update refreshes unless refresh=false. Use load-to to change destinations and refresh to update loaded data. refresh-all refreshes every loaded query, skips parameter and connection-only staging queries (listed in skippedQueries), then refreshes dependent PivotTables by default (listed in refreshedPivotTables); set refresh_pivot_tables=false (CLI: --refresh-pivot-tables false) for query-only behavior. It keeps going when a query or PivotTable refresh fails; success is false and failures are listed in failedQueries or failedPivotTables; already-refreshed data is not rolled back. A timeout, cancellation, or lost Excel connection stops the whole run. Use workbook refresh-all for Excel-style refresh of all workbook connections and PivotTables. To refresh a single loaded query, use refresh with queryName. Read the configured privacy setting with the read-only action and change it with set-privacy-settings; Excel's global privacy option may override it. CLI: powerquery set-privacy-settings --ignore-privacy-levels true; MCP: powerquery action set-privacy-settings with ignore_privacy_levels=true. Setting true may allow data from different sources to be combined and sent between them; the setting is saved with the workbook when it is saved. Formula.Firewall errors include this recovery action. Load detection and cleanup use exact case-insensitive mashup Location. Set explicit column types for dates and Data Model relationships. Destinations: worksheet, data-model, both, connection-only; unknown values are rejected. M code is preserved; formatMCode=true sends it to powerqueryformatter.com and requires user consent. targetCellAddress places tables without clearing other content. Refresh accepts a caller timeout; load-to uses the fixed 30-minute data-operation timeout.")]
+    Description = "Create, change, evaluate, refresh, and remove Power Query M code and data loads. Prefer evaluate for new or changed M code before saving it; it reports engine errors. " +
+        "LOADING: create loads to its destination (worksheet by default): worksheet, data-model, both, or connection-only. target_cell_address places tables without clearing other content. update refreshes unless refresh=false. load-to changes destinations. Set explicit column types for dates and Data Model relationships. " +
+        "REFRESH: refresh updates one query (query_name). refresh-all refreshes every loaded query, skips parameter and connection-only queries (skippedQueries), then dependent PivotTables unless refresh_pivot_tables=false. It continues past failures: success is false, failures are listed in failedQueries/failedPivotTables, and refreshed data is not rolled back. trace=true adds a trace summary; use powerquery_trace_read for detail. Use workbook refresh-all to refresh all workbook connections the way Excel does. " +
+        "TIMEOUTS: create, load-to, and update-with-refresh wait up to 30 minutes; refresh accepts a timeout. A timeout or cancellation ends only the wait and Excel work may continue; inspect session status before further work. " +
+        "PRIVACY: Formula.Firewall errors can be resolved with set-privacy-settings ignore_privacy_levels=true, which may allow data from different sources to be combined and sent between them; it is stored in the workbook when saved. " +
+        "format_m_code=true sends M code to powerqueryformatter.com and requires user consent.")]
 [McpReadOnlyActions("list", "view", "get-load-config", "get-privacy-settings")]
 public interface IPowerQueryCommands
 {
     /// <summary>
     /// Lists compact metadata for all Power Queries, including exact worksheet/Data Model
-    /// load state and an M formula preview bounded to 80 characters. Full M code is omitted;
+    /// load state. Formula previews are omitted from CLI and MCP output;
     /// use view for a single query's complete formula. Inspection failures fail the action
     /// rather than silently omitting a query.
     /// </summary>
@@ -61,9 +72,10 @@ public interface IPowerQueryCommands
     /// <param name="batch">Excel batch session</param>
     /// <param name="queryName">Name of the query to refresh</param>
     /// <param name="timeout">Public input is whole seconds from 0 through 2147483. Omitted or 0 uses the 30-minute data-operation default.</param>
+    /// <param name="trace">Include a Power Query trace summary for this refresh</param>
     /// <param name="progress">Optional progress reporter</param>
     [ServiceAction("refresh")]
-    PowerQueryRefreshResult Refresh(IExcelBatch batch, [RequiredParameter] string queryName, TimeSpan timeout = default, IProgress<ProgressInfo>? progress = null);
+    PowerQueryRefreshResult Refresh(IExcelBatch batch, [RequiredParameter] string queryName, TimeSpan timeout = default, bool trace = false, IProgress<ProgressInfo>? progress = null);
 
     /// <summary>
     /// Gets the current load configuration of a Power Query
@@ -117,7 +129,7 @@ public interface IPowerQueryCommands
     /// <param name="targetCellAddress">Optional target cell address for worksheet loads (e.g., "B5"). Required when loading to an existing worksheet with other data.</param>
     /// <param name="formatMCode">Whether to send M code to the remote powerqueryformatter.com service before saving. Defaults to false to preserve privacy.</param>
     /// <exception cref="InvalidOperationException">Thrown when query cannot be created, M code is invalid, or load operation fails</exception>
-    OperationResult Create(
+    PowerQueryCreateResult Create(
         IExcelBatch batch,
         [RequiredParameter] string queryName,
         [RequiredParameter][FileOrValue] string mCode,
@@ -136,7 +148,7 @@ public interface IPowerQueryCommands
     /// <param name="refresh">Whether to refresh data after update (default: true)</param>
     /// <param name="formatMCode">Whether to send M code to the remote powerqueryformatter.com service before saving. Defaults to false to preserve privacy.</param>
     /// <exception cref="InvalidOperationException">Thrown when the query is not found, M code is invalid, or refresh fails</exception>
-    OperationResult Update(IExcelBatch batch, [RequiredParameter] string queryName, [RequiredParameter][FileOrValue] string mCode, bool refresh = true, bool formatMCode = false);
+    PowerQueryOperationResult Update(IExcelBatch batch, [RequiredParameter] string queryName, [RequiredParameter][FileOrValue] string mCode, bool refresh = true, bool formatMCode = false);
 
     /// <summary>
     /// Atomically sets load destination and refreshes data
@@ -148,7 +160,7 @@ public interface IPowerQueryCommands
     /// <param name="targetSheet">Target worksheet name (required for LoadToTable and LoadToBoth)</param>
     /// <param name="targetCellAddress">Optional target cell address (e.g., "B5"). Required when loading to an existing worksheet to avoid clearing other content.</param>
     /// <exception cref="InvalidOperationException">Thrown when the query is not found, load destination is invalid, or refresh fails</exception>
-    OperationResult LoadTo(
+    PowerQueryLoadResult LoadTo(
         IExcelBatch batch,
         [RequiredParameter] string queryName,
         [FromString("loadDestination")] PowerQueryLoadMode loadMode,
@@ -171,11 +183,13 @@ public interface IPowerQueryCommands
     /// <param name="batch">Excel batch session</param>
     /// <param name="timeout">Public input is whole seconds from 0 through 2147483. Omitted or 0 uses the 30-minute data-operation default.</param>
     /// <param name="refreshPivotTables">Refresh PivotTables dependent on successfully refreshed queries (default true).</param>
+    /// <param name="trace">Include a Power Query trace summary for this refresh</param>
     /// <param name="progress">Optional progress reporter</param>
     PowerQueryRefreshAllResult RefreshAll(
         IExcelBatch batch,
         TimeSpan timeout = default,
         bool refreshPivotTables = true,
+        bool trace = false,
         IProgress<ProgressInfo>? progress = null);
 
     /// <summary>

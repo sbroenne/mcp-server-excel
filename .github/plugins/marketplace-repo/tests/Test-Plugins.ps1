@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 [CmdletBinding()]
 param()
 
@@ -13,15 +14,12 @@ foreach ($plugin in $marketplace.plugins) {
     $manifestPath = Join-Path $pluginRoot "plugin.json"
     $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
     $versionPath = Join-Path $pluginRoot "version.txt"
-    $skillName = "$($plugin.name)-report-formatting"
-    $skillVersionPath = Join-Path $pluginRoot "skills\$skillName\VERSION"
 
     $versions = @(
         @(
             $plugin.version
             $manifest.version
             (Get-Content $versionPath -Raw).Trim()
-            (Get-Content $skillVersionPath -Raw).Trim()
         ) | Select-Object -Unique
     )
 
@@ -37,10 +35,6 @@ foreach ($plugin in $marketplace.plugins) {
         throw "$($plugin.name) does not target the Agent Plugins 1.0.0 manifest schema."
     }
 
-    $skillPath = Join-Path $pluginRoot "skills\$skillName\SKILL.md"
-    if (-not (Test-Path $skillPath -PathType Leaf)) {
-        throw "$($plugin.name) is missing its skill at $skillPath."
-    }
 
     foreach ($item in Get-ChildItem $pluginRoot -Recurse -Force) {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -82,24 +76,6 @@ if ($claudeServer.command -ne "npx" -or $claudeServer.args[1] -ne "@sbroenne/mcp
 
 foreach ($file in Get-ChildItem (Join-Path $repoRoot "plugins") -Recurse -File -Filter "*.md") {
     $content = Get-Content $file.FullName -Raw
-    $retiredDocumentation = @(
-        @{ Pattern = [regex]::Escape("install-global.ps1"); Description = "retired global installation helper" }
-        @{ Pattern = [regex]::Escape("ExcelMcp-CLI-latest-windows.zip"); Description = "nonexistent unversioned CLI release asset" }
-        @{ Pattern = [regex]::Escape("excel-mcp-server.exe"); Description = "retired MCP executable name" }
-        @{ Pattern = [regex]::Escape("excel-mcp-bundle.mcpb"); Description = "retired MCPB asset name" }
-        @{ Pattern = [regex]::Escape("file(action: 'open', filePath"); Description = "retired MCP file path parameter" }
-        @{ Pattern = [regex]::Escape("file(action: 'close', sessionId"); Description = "retired MCP session parameter" }
-        @{ Pattern = '(?<![A-Za-z0-9-])--range-address(?![A-Za-z0-9-])'; Description = "retired CLI range flag" }
-        @{ Pattern = '(?<![A-Za-z0-9-])--sheet-name(?![A-Za-z0-9-])'; Description = "retired CLI worksheet flag" }
-        @{ Pattern = '(?<![A-Za-z0-9-])--source-table-name(?![A-Za-z0-9-])'; Description = "retired CLI PivotTable source flag" }
-    )
-
-    foreach ($entry in $retiredDocumentation) {
-        if ([regex]::IsMatch($content, $entry.Pattern)) {
-            throw "Outdated documentation in $($file.FullName): $($entry.Description)"
-        }
-    }
-
     $matches = [regex]::Matches(
         $content,
         '\[[^\]]+\]\((?!https?://|#|mailto:)([^)#]+)(?:#[^)]+)?\)')

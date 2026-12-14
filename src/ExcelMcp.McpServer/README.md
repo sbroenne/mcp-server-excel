@@ -17,7 +17,7 @@ mcp-name: io.github.sbroenne/mcp-server-excel
 
 Unlike file-parser libraries that rewrite `.xlsx` files directly, ExcelMcp drives the **actual Excel application** through its official COM API. That means it can run live operations file-based tools can't — refresh Power Query, recalculate, refresh PivotTables and the Data Model, evaluate DAX, run VBA and Python `=PY()` — and edit your existing workbooks with formulas, PivotTables, charts, macros and formatting left intact. Watch it happen in real time.
 
-**🔗 In-Process Service Architecture** - The MCP Server hosts the ExcelMcp Service in-process and calls it directly (no pipe), for low-latency Excel automation. The CLI is an equal entry point that runs the same service as a background daemon.
+**Shared Excel execution** - MCP and CLI each own a controller and private Excel workers running the same Service. Excel calls do not run in the controller, and MCP does not depend on the CLI background service.
 
 **CLI also available:** `mcp-excel.exe` (MCP Server) and `excelcli.exe` (CLI) are distributed as standalone self-contained executables — no .NET runtime required.
 
@@ -47,7 +47,8 @@ npm resolves `@latest` at launch using its normal cache policy.
 **Standalone executable:**
 
 ```powershell
-# Download ExcelMcp-MCP-Server-{version}-windows.zip from GitHub Releases,
+# Download the x64 ExcelMcp-MCP-Server-{version}-windows.zip or ARM64
+# ExcelMcp-MCP-Server-{version}-windows-arm64.zip from GitHub Releases,
 # extract mcp-excel.exe, and configure the client with { "command": "mcp-excel" }.
 ```
 
@@ -71,9 +72,9 @@ dotnet tool install --global Sbroenne.ExcelMcp.McpServer
 
 ## 🛠️ What You Can Do
 
-**60 MCP tools across 31 feature areas, with 414 operations** covering Power Query, Data Model/DAX, What-If Analysis, PivotTables, Excel Tables, Charts, Drawings, VBA, Ranges, Worksheets, Workbooks, QueryTables, XML Maps, Connections, Named Ranges, File/Session management, Calculation Mode, Slicers, Conditional Formatting, Screenshots, and Window Management.
+**64 MCP tools across 33 feature areas, with 437 operations** covering Power Query, Data Model/DAX, What-If Analysis, PivotTables, Excel Tables, Charts, Drawings, VBA, Ranges, Worksheets, Workbooks, QueryTables, XML Maps, Connections, Named Ranges, File/Session management, Calculation Mode, Slicers, Conditional Formatting, Screenshots, and Window Management.
 
-📚 **[Feature Overview →](https://github.com/sbroenne/mcp-server-excel/blob/main/FEATURES.md)** - Capabilities grouped by goal. Current actions and inputs for all 414 operations are described by the server's tools.
+📚 **[Feature Overview →](https://github.com/sbroenne/mcp-server-excel/blob/main/FEATURES.md)** - Capabilities grouped by goal. Current actions and inputs for all 437 operations are described by the server's tools.
 
 **AI-Powered Workflows:**
 - 💬 Natural language Excel commands through GitHub Copilot, Claude, or ChatGPT
