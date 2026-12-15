@@ -246,6 +246,21 @@ Power Query lists omit formula previews; use `powerquery view` for full M code.
 Use bounded reads and paging options when less data is needed.
 See [result details and migration examples](../../docs/reference/workflows.md#reading-results).
 
+### Incremental batch input
+
+`excelcli -q batch --stream` keeps one client running for dependent commands.
+Send one complete JSON object per line on stdin; each result is flushed before
+the client waits for the next command. The caller can inspect `data` and choose
+the next command while keeping stdin open. Closing stdin ends the client; it
+does not save or close workbook sessions.
+
+Streaming uses the same `group.action`, camelCase `args`, session selection,
+result schema, and `--stop-on-error` policy as ordinary batch. It accepts stdin
+only (`--input -` is also allowed), ignores blank lines, and does not accept JSON
+arrays or multiline objects. A failed connection produces an indexed error for
+that line, and the next valid line retries unless execution stops. The final
+exit code is nonzero if any entry failed.
+
 ### CI/CD Integration
 
 Excel COM requires a self-hosted Windows runner with desktop Excel installed; GitHub-hosted runners do not include Excel.
