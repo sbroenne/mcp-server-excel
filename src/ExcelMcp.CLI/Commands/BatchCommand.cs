@@ -149,7 +149,7 @@ internal sealed class BatchCommand : AsyncCommand<BatchCommand.Settings>
         bool hasErrors = false;
         try
         {
-            while (await CliCommandRuntime.Current.Input.ReadLineAsync(cancellationToken) is { } line)
+            while (await ReadStreamingLineAsync(CliCommandRuntime.Current.Input, cancellationToken) is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
 
@@ -219,12 +219,21 @@ internal sealed class BatchCommand : AsyncCommand<BatchCommand.Settings>
     {
         try
         {
-            return JsonSerializer.Deserialize<BatchEntry>(line, BatchJsonOptions) ?? new BatchEntry();
+            var entry = JsonSerializer.Deserialize<BatchEntry>(line, BatchJsonOptions);
+            return entry == null || string.IsNullOrEmpty(entry.Command) ? new BatchEntry() : entry;
         }
         catch (JsonException)
         {
             return new BatchEntry();
         }
+    }
+
+    private static Task<string?> ReadStreamingLineAsync(TextReader input, CancellationToken cancellationToken)
+    {
+        // Console.In performs its asynchronous reads synchronously, so its cancellation token
+        // cannot interrupt an idle redirected stdin. Keep the blocking read off the command path
+        // and let cancellation dispose the connected client without waiting for another line/EOF.
+        return Task.Run(input.ReadLine, CancellationToken.None).WaitAsync(cancellationToken);
     }
 
     private static void ValidateEntry(BatchEntry entry)

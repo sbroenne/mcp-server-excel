@@ -20,6 +20,7 @@ public sealed class IncrementalBatchTests
     [InlineData("{")]
     [InlineData("null")]
     [InlineData("{}")]
+    [InlineData("{\"command\":null}")]
     [InlineData("{\"command\":\" \"}")]
     [InlineData("[]")]
     [InlineData("{\"command\":\"diag.ping\",\"extra\":true}")]
@@ -417,6 +418,15 @@ public sealed class IncrementalBatchTests
 
         internal void Send(string line) => Assert.True(_lines.Writer.TryWrite(line));
         internal void Complete() => _lines.Writer.TryComplete();
+
+        public override string? ReadLine()
+        {
+            while (_lines.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
+            {
+                if (_lines.Reader.TryRead(out var line)) return line;
+            }
+            return null;
+        }
 
         public override async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken)
         {
