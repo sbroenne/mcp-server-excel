@@ -146,7 +146,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -485,7 +485,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1199,7 +1199,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1418,7 +1418,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1700,7 +1700,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1826,7 +1826,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@8320375318b28229673a6b518c5208d774f7f30c # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
+        uses: github/gh-aw/actions/setup@3b881d0d905b233d6051ea3db0b5b96578eb94f5 # a68f5a9436d2a014dbd1d1d48ff86c4bdec7424a
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
